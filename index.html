@@ -2633,7 +2633,8 @@ function autoLogin(d,p){const nn=normN(p.nom),P=[...d.staff,...d.teachers];
 function ensureLogins(d){let ch=0;[...d.staff,...d.teachers].forEach(p=>{if(!p.login){p.login=autoLogin(d,p);ch++}});return ch}
 const loginOf=(d,p)=>d.eleves.includes(p)?String(p.mat||''):(p.login||autoLogin(d,p));
 const pwdStored=(d,p)=>d.eleves.includes(p)?(p.pwd||p.mat||''):(p.pwd||'');
-{const _r=render;render=function(){try{const mg=db&&migrateLogins(db);if(db&&(ensureLogins(db)||mg))save()}catch(e){}return _r.apply(this,arguments)}}
+let loginsWritable=()=>true;
+{const _r=render;render=function(){try{if(db&&loginsWritable()){const mg=migrateLogins(db);if(ensureLogins(db)||mg)save()}}catch(e){}return _r.apply(this,arguments)}}
 try{const mg=migrateLogins(db);if(ensureLogins(db)||mg)save()}catch(e){}
 
 function lgFind(id,pw){id=String(id||'').trim().toLowerCase();const out=[];if(!id)return out;
@@ -2680,7 +2681,7 @@ document.head.insertAdjacentHTML('beforeend',`<style id="lgIdCss">.lwho{text-ali
 function setLogin(kind,id,inp){const L=kind==='s'?db.staff:db.teachers,p=L.find(x=>x.id===id);if(!p)return;const v=inp.value.trim().toLowerCase().replace(/\s+/g,'');
  const bad=m=>{toast(m);inp.value=p.login||''};if(!/^[a-z0-9._-]{3,30}$/.test(v))return bad('Identifiant invalide : 3 à 30 caractères (lettres, chiffres, point, tiret).');
  const nn=normN(p.nom);if([...db.staff,...db.teachers].some(x=>normN(x.nom)!==nn&&loginOf(db,x).toLowerCase()===v)||db.eleves.some(e=>String(e.mat||'').toLowerCase()===v))return bad('Cet identifiant est déjà utilisé.');
- [...db.staff,...db.teachers].forEach(x=>{if(normN(x.nom)===nn)x.login=v});save();toast('Identifiant enregistré')}
+ const old=loginOf(db,p);[...db.staff,...db.teachers].forEach(x=>{if(normN(x.nom)===nn)x.login=v});if(old!==v)logLogin(p,old,v);save();toast('Identifiant enregistré')}
 function resetPwd(kind,id){const p=(kind==='s'?db.staff:db.teachers).find(x=>x.id===id);if(!p)return;confirmBox(`Réinitialiser le mot de passe de ${p.nom} ? Le mot de passe provisoire redeviendra l’identifiant « ${loginOf(db,p)} » et devra être changé à la prochaine connexion.`,()=>{p.pwd='';save();render();toast('Mot de passe réinitialisé')})}
 dlComptes=function(){const L=[['Nom','Profil','Identifiant','Mot de passe']];db.staff.forEach(u=>L.push([u.nom,(u.roles||[]).map(r=>ROLES[r][0]).join(' / '),loginOf(db,u),u.pwd||'(provisoire = identifiant)']));db.teachers.forEach(t=>L.push([t.nom,'Enseignant',loginOf(db,t),t.pwd||'(provisoire = identifiant)']));
  download('comptes-'+today()+'.csv','﻿'+L.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\n'),'text/csv')};
@@ -2688,7 +2689,7 @@ function comptesCard(){const T=db.teachers.slice().sort((a,b)=>a.nom.localeCompa
  const row=(k,p,prof)=>`<tr><td>${esc(p.nom)}</td><td><input class="lgin" style="max-width:190px;padding:4px 8px" value="${esc(loginOf(db,p))}" onchange="setLogin('${k}','${p.id}',this)"></td><td><small>${prof}</small></td><td>${p.pwd?`<code>${esc(p.pwd)}</code>`:'<small class="mute">provisoire = identifiant</small>'}</td><td class="n">${p.pwd?`<button class="s" onclick="resetPwd('${k}','${p.id}')">Réinitialiser</button>`:''}</td></tr>`;
  return`<div class="row" style="align-items:center"><h3 style="flex:1;margin:0">Comptes et mots de passe</h3><button class="f0" ${miss?'':'disabled'} onclick="genAllPwd()">Générer les mots de passe (${miss})</button><button class="s f0" title="Télécharger" style="font-size:16px;line-height:1;padding:5px 10px" onclick="dlComptes()">⬆</button></div>
  <p class="mute keep" style="margin:6px 0 10px">L’identifiant et le mot de passe sont exigés à l’accès. Sans mot de passe défini, le mot de passe provisoire est l’identifiant ; il doit être changé à la première connexion.</p>
- <div class="tbl" style="max-height:380px"><table><tr><th>Nom</th><th>Identifiant</th><th>Profil</th><th>Mot de passe</th><th></th></tr>${db.staff.map(u=>row('s',u,(u.roles||[]).map(r=>ROLES[r][0]).join(' / '))).join('')}${T.map(t=>row('t',t,'Enseignant'+(db.classes.some(c=>c.pp===t.id)?' · Prof. principal':''))).join('')}<tr><td colspan=5><small>Élèves : identifiant = matricule, mot de passe = matricule.</small></td></tr></table></div>`}
+ <div class="tbl" style="max-height:380px"><table><tr><th>Nom</th><th>Identifiant</th><th>Profil</th><th>Mot de passe</th><th></th></tr>${db.staff.map(u=>row('s',u,(u.roles||[]).map(r=>ROLES[r][0]).join(' / '))).join('')}${T.map(t=>row('t',t,'Enseignant'+(db.classes.some(c=>c.pp===t.id)?' · Prof. principal':''))).join('')}<tr><td colspan=5><small>Élèves : identifiant = matricule, mot de passe = matricule.</small></td></tr></table></div>${llHist()}`}
 
 /* ---------- Suivi pédagogique obligatoire avant la saisie des notes ---------- */
 const spOn=()=>db.spReq!==false;
@@ -2708,9 +2709,43 @@ function spCard(){const on=spOn(),g=db.spLog;return`<div class="card" id="spCard
  <p style="margin:8px 0 0"><span class="tag" style="${on?'background:#fde4e0;color:#a5281b':'background:#e3f4e6;color:#1d6b33'}">${on?'Blocage actif':'Blocage levé'}</span>${g?` <small class="mute">${g.on?'rétabli':'levé'} par ${esc(g.by)} (${esc(rL(g.role)||g.role)}) le ${esc(g.at)}</small>`:''}</p></div>
  <button class="${on?'p':''} f0" onclick="spToggle()">${on?'🔓 Lever le blocage':'🔒 Rétablir le blocage'}</button></div></div>`}
 if(!ACCESS.reglages.includes('CENS'))ACCESS.reglages.push('CENS');
-{const _vr=V.reglages;V.reglages=()=>{if(ROLE()==='CENS')return spCard();const t=document.createElement('template');t.innerHTML=_vr();
+{const _vr=V.reglages;V.reglages=()=>{if(ROLE()==='CENS')return spCard()+`<div class="card"><div class="row" style="align-items:center"><h3 style="flex:1;margin:0">Identifiants des enseignants</h3><button onclick="idList()">Afficher</button></div>${llHist(10)}</div>`;const t=document.createElement('template');t.innerHTML=_vr();
  const C=[...t.content.querySelectorAll('.card')].find(c=>/Comptes et mots de passe/.test(c.querySelector('h3')?.textContent||''));if(C)C.innerHTML=comptesCard();return spCard()+t.innerHTML}}
 Object.assign(I18N_EN,{'Identifiant':'Username','Élèves : votre matricule.':'Students: your registration number.','Saisissez votre identifiant.':'Enter your username.','Saisissez votre mot de passe.':'Enter your password.','Identifiant ou mot de passe incorrect.':'Incorrect username or password.','Trop d’essais. Réessayez dans':'Too many attempts. Try again in','Entrer':'Enter','Changer d’identifiant':'Change username','Définissez votre mot de passe':'Set your password','6 caractères au moins.':'At least 6 characters.','Le mot de passe doit être différent de l’identifiant.':'The password must differ from the username.','Les deux saisies ne correspondent pas.':'The two entries do not match.','Mot de passe enregistré.':'Password saved.','Enregistrer':'Save'});
+
+/* ---------- Mon compte : l'enseignant change son identifiant ; historique visible par la direction ---------- */
+const SUP=()=>{const r=ROLE();return !!r&&!['PP','ENS','ELV'].includes(r)&&((ROLES[r]||[])[2]||0)>=3};
+const isProf=p=>!!p&&db.teachers.includes(p);
+const LGRX=/^[a-z0-9._-]{3,30}$/;
+function loginTaken(p,v){const nn=normN(p.nom);return[...db.staff,...db.teachers].some(x=>normN(x.nom)!==nn&&loginOf(db,x).toLowerCase()===v)||db.eleves.some(e=>String(e.mat||'').toLowerCase()===v)}
+function logLogin(p,old,v){db.loginLog=Array.isArray(db.loginLog)?db.loginLog:[];db.loginLog.push({id:'LL'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),d:new Date().toISOString(),pid:p.id,nom:p.nom,old,nw:v,par:(ME()||{}).nom||''})}
+function applyLogin(p,v){const nn=normN(p.nom);[...db.staff,...db.teachers].forEach(x=>{if(normN(x.nom)===nn)x.login=v})}
+let changeMyLogin=async function(v){const p=ME();const old=loginOf(db,p);applyLogin(p,v);logLogin(p,old,v);save()};
+function fmtDT(s){try{const d=new Date(s);return d.toLocaleDateString('fr-FR')+' '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}catch(e){return s}}
+function llHist(n){const L=(db.loginLog||[]).slice().sort((a,b)=>String(b.d).localeCompare(String(a.d))).slice(0,n||50);if(!L.length)return'';
+ return`<h4 style="margin:14px 0 6px">Changements d’identifiant</h4><div class="tbl" style="max-height:220px"><table><tr><th>Date</th><th>Nom</th><th>Ancien</th><th>Nouvel identifiant</th></tr>${L.map(x=>`<tr><td><small>${esc(fmtDT(x.d))}</small></td><td>${esc(x.nom)}</td><td><code>${esc(x.old)}</code></td><td><b><code>${esc(x.nw)}</code></b></td></tr>`).join('')}</table></div>`}
+function lastChange(p){const L=(db.loginLog||[]).filter(x=>x.pid===p.id).sort((a,b)=>String(b.d).localeCompare(String(a.d)));return L[0]}
+let idStatus=p=>'';
+function idList(){const m=document.createElement('div');m.className='modal';const T=db.teachers.slice().sort((a,b)=>a.nom.localeCompare(b.nom));
+ const rows=q=>T.filter(t=>!q||normN(t.nom).includes(normN(q))||loginOf(db,t).includes(q.toLowerCase())).map(t=>{const c=lastChange(t);return`<tr><td>${esc(t.nom)}</td><td><b><code>${esc(loginOf(db,t))}</code></b>${c?`<br><small class="mute">modifié le ${esc(fmtDT(c.d))} (avant : ${esc(c.old)})</small>`:''}</td><td>${idStatus(t)}</td></tr>`}).join('');
+ m.innerHTML=`<div class="box" style="max-width:720px;width:96%"><div class="row" style="align-items:center"><h3 style="flex:1;margin:0">Identifiants des enseignants</h3><button data-x>Fermer</button></div>
+ <p class="mute keep" style="margin:6px 0 8px">Identifiants actuels, y compris ceux modifiés par les enseignants eux-mêmes.${['ADMIN','PROV','SADMIN'].includes(ROLE())?' Réinitialisation des mots de passe : Paramètres › Comptes.':''}</p>
+ <input id="idQ" placeholder="Rechercher un nom ou un identifiant" style="width:100%;margin-bottom:8px"><div class="tbl" style="max-height:52vh"><table><tr><th>Nom</th><th>Identifiant</th><th></th></tr><tbody id="idB">${rows('')}</tbody></table></div>${llHist(30)}</div>`;
+ document.body.appendChild(m);m.querySelector('[data-x]').onclick=()=>m.remove();$('#idQ').oninput=e=>{$('#idB').innerHTML=rows(e.target.value.trim())}}
+function myPwd(){pwForce();setTimeout(()=>{const b=document.querySelector('#pwF .box');if(!b)return;b.querySelector('h3').textContent='Changer mon mot de passe';const pp=b.querySelector('p');if(pp)pp.textContent='Choisissez un nouveau mot de passe personnel.';
+ const r=b.querySelector('.row');if(r&&!r.querySelector('[data-x]')){const c=document.createElement('button');c.textContent='Annuler';c.setAttribute('data-x','');c.onclick=()=>document.getElementById('pwF').remove();r.prepend(c)}},40)}
+function monCompte(){const p=ME();if(!p)return;const L=loginOf(db,p),prof=!p.pf,m=document.createElement('div');m.className='modal';
+ m.innerHTML=`<div class="box" style="max-width:460px"><h3 style="margin-top:0">Mon compte</h3><p style="margin:0 0 4px"><b>${esc(p.nom)}</b> — ${esc((ROLES[ROLE()]||[''])[0])}</p><p style="margin:0 0 12px">Identifiant actuel : <b><code id="mcCur">${esc(L)}</code></b></p>
+ ${prof?`<label style="display:block;margin-bottom:6px"><span>Nouvel identifiant</span><input id="mcL" autocomplete="off" placeholder="ex. ${esc(L)}" style="text-transform:lowercase"></label><small class="mute keep" style="display:block;margin-bottom:8px">3 à 30 caractères : lettres minuscules sans accent, chiffres, point, tiret. Votre mot de passe ne change pas. L’administration verra votre nouvel identifiant.</small><div id="mcE" style="color:#b93838;font-size:13px;min-height:18px"></div>`:''}
+ <div class="row" style="justify-content:flex-end;gap:8px;flex-wrap:wrap;margin:8px 0 0">${SUP()?'<button data-l>Identifiants des enseignants</button>':''}<button data-p>Changer mon mot de passe</button>${prof?'<button class="p" data-ok>Enregistrer l’identifiant</button>':''}<button data-x>Fermer</button></div></div>`;
+ document.body.appendChild(m);m.querySelector('[data-x]').onclick=()=>m.remove();m.querySelector('[data-p]').onclick=()=>{m.remove();myPwd()};const bl=m.querySelector('[data-l]');if(bl)bl.onclick=()=>{m.remove();idList()};
+ const ok=m.querySelector('[data-ok]');if(ok){const go=async()=>{const E=$('#mcE'),v=$('#mcL').value.trim().toLowerCase().replace(/\s+/g,'');const cur=loginOf(db,p);
+  if(v===cur){E.textContent='C’est déjà votre identifiant.';return}if(!LGRX.test(v)){E.textContent='Identifiant invalide : 3 à 30 caractères (lettres, chiffres, point, tiret).';return}if(loginTaken(p,v)){E.textContent='Cet identifiant est déjà utilisé.';return}
+  E.style.color='';E.textContent='Enregistrement…';ok.disabled=true;try{await changeMyLogin(v);m.remove();render();
+   const i=document.createElement('div');i.className='modal';i.innerHTML=`<div class="box" style="max-width:420px"><h3 style="margin-top:0">Identifiant modifié</h3><p class="keep">Votre nouvel identifiant est <b><code>${esc(v)}</code></b>. Utilisez-le désormais pour vous connecter ; votre mot de passe reste le même.</p><div class="row" style="justify-content:flex-end"><button class="p" data-x>OK</button></div></div>`;document.body.appendChild(i);i.querySelector('[data-x]').onclick=()=>i.remove()}
+  catch(e){E.style.color='#b93838';E.textContent=e.message||String(e);ok.disabled=false}};ok.onclick=go;$('#mcL').addEventListener('keydown',e=>{if(e.key==='Enter')go()});setTimeout(()=>$('#mcL').focus(),30)}}
+{const _r=render;render=function(){const r=_r.apply(this,arguments);try{const b=document.getElementById('logoutBtn');let a=document.getElementById('acctBtn');
+ if(SES&&ME()&&ROLE()!=='ELV'&&!(ME()||{}).pf){if(!a&&b){a=document.createElement('button');a.id='acctBtn';a.className='f0';a.textContent='👤 Mon compte';a.title='Identifiant et mot de passe';a.onclick=monCompte;b.before(a)}}else if(a)a.remove()}catch(e){}return r}}
 
 /* ---------- ESKOLARIA en ligne : comptes Supabase + synchronisation (version web uniquement) ---------- */
 const CLOUD=typeof ESK_CLOUD!=='undefined'?ESK_CLOUD:null;
@@ -2720,10 +2755,13 @@ const mail=id=>String(id).trim().toLowerCase()+'@'+CLOUD.domain;
 const sidOf=eid=>'c_'+eid;
 const CS={eid:null,snap:{},last:null,busy:false,timer:null,iv:null,state:'',mem:null,applying:false,deferR:false};window.CS=CS;
 const MAPK=['notes','nmeta','cmrAuto','couv','orient','exn','conseils','locks','progH','bmod','fregs','prog'];
-const IDK=['cahier','disc','recl','comm','remed','insp','reun','exams','tabs','elog'];
+const IDK=['cahier','disc','recl','comm','remed','insp','reun','exams','tabs','elog','loginLog'];
 const SKIP=new Set(['progOff','savedAt','cloudId','v']);
 const strip=(k,v)=>k==='pwd'?(v?'•':''):(k==='photo'&&typeof v==='string'&&v.startsWith('data:'))?undefined:v;
 const S1='\u0001',S2='\u0002';
+const PK_A=['staff','school','sections','periodes','pwdOn','spReq','spLog','loginV2','locks','loginLog'],PK_B=['classes','teachers','eleves','deps','cat'];
+const baseK=k=>{const i=k.indexOf(S1);let b=i>=0?k.slice(0,i):k;if(b.endsWith(S2))b=b.slice(0,-1);return b};
+function allowedKey(k){if(CS.pfUser)return true;let r=CS.myRole;if(!r){try{const me=(JSON.parse(localStorage.getItem('esk_me'))||{})[CS.eid||(db&&db.cloudId)];if(me){r=CS.myRole=me.role;if(me.pf){CS.pfUser=true;return true}}}catch(e){}}r=r||'';const b=baseK(k);if(PK_A.includes(b))return['ADMIN','PROV','CENS'].includes(r);if(PK_B.includes(b))return['ADMIN','PROV','CENS','SG','COP','AP'].includes(r);return true}
 function addArr(o,p,a){if(Array.isArray(a)&&a.length&&a.every(x=>x&&typeof x==='object'&&x.id!=null)){a.forEach((x,i)=>{o[p+S1+x.id]=JSON.stringify({i,v:x},strip)});o[p+S2]='"a"'}else o[p]=JSON.stringify(a===undefined?null:a,strip)}
 function flat(d){const o={};for(const k of Object.keys(d)){if(SKIP.has(k))continue;const v=d[k];if(v===undefined)continue;
  if(MAPK.includes(k)&&v&&typeof v==='object'&&!Array.isArray(v)){for(const e of Object.keys(v))if(v[e]!==undefined)o[k+S1+e]=JSON.stringify(v[e],strip);o[k+S2]='"m"'}
@@ -2731,7 +2769,8 @@ function flat(d){const o={};for(const k of Object.keys(d)){if(SKIP.has(k))contin
  else if(k==='staff'&&Array.isArray(v))o[k]=JSON.stringify(v.filter(u=>!u.pf),strip);
  else if(k==='cmr'&&v&&typeof v==='object'){const r={};Object.keys(v).forEach(s=>{if(s==='sp_perf'||s==='sp_entries')addArr(o,'cmr.'+s,v[s]);else r[s]=v[s]});o.cmr=JSON.stringify(r,strip)}
  else o[k]=JSON.stringify(v,strip)}return o}
-function unflat(rows){const d={},G={},M={};Object.entries(rows).forEach(([k,s])=>{if(s==null||s==='null')return;const v=JSON.parse(s);
+const SAFE=(k,v)=>typeof v==='string'&&v.indexOf('<')>=0&&!v.startsWith('data:image/')?v.replace(/</g,'‹'):v;
+function unflat(rows){const d={},G={},M={};Object.entries(rows).forEach(([k,s])=>{if(s==null||s==='null')return;const v=JSON.parse(s,SAFE);
  const i1=k.indexOf(S1);if(i1>0){const p=k.slice(0,i1);(G[p]=G[p]||{})[k.slice(i1+1)]=v;return}if(k.endsWith(S2)){M[k.slice(0,-1)]=v;return}if(k==='cmr'){d.cmr=Object.assign(d.cmr||{},v);return}d[k]=v});
  Object.keys(Object.assign({},M,G)).forEach(p=>{const g=G[p]||{},m=M[p]||(Object.values(g)[0]&&Object.values(g)[0].i!=null&&Object.values(g)[0].v!==undefined?'a':'m');
   const val=m==='a'?Object.entries(g).sort((x,y)=>(x[1].i-y[1].i)||String(x[0]).localeCompare(String(y[0]))).map(x=>x[1].v):g;
@@ -2748,8 +2787,8 @@ function setState(s){CS.state=s;const el=document.getElementById('cloudSt');if(e
 async function fetchAll(eid,since){let all=[],a=0;for(;;){let q=SB.from('etats').select('cle,valeur,maj').eq('ecole_id',eid);if(since)q=q.gt('maj',since);const{data,error}=await q.order('maj',{ascending:true}).order('cle',{ascending:true}).range(a,a+999);if(error)throw error;all=all.concat(data);if(data.length<1000)break;a+=1000}return all}
 async function pushRows(eid,rows){for(let i=0;i<rows.length;i+=400){const{error}=await SB.from('etats').upsert(rows.slice(i,i+400),{onConflict:'ecole_id,cle'});if(error)throw error}}
 async function push(){if(!CS.eid||CS.busy||!db.cloudId||db.cloudId!==CS.eid)return;const cur=flat(db),ch=[];
- for(const k in cur)if(CS.snap[k]!==cur[k])ch.push({ecole_id:CS.eid,cle:k,valeur:JSON.parse(cur[k])});
- for(const k in CS.snap)if(!(k in cur)&&CS.snap[k]!=='null')ch.push({ecole_id:CS.eid,cle:k,valeur:null});
+ for(const k in cur)if(CS.snap[k]!==cur[k]&&allowedKey(k))ch.push({ecole_id:CS.eid,cle:k,valeur:JSON.parse(cur[k])});
+ for(const k in CS.snap)if(!(k in cur)&&CS.snap[k]!=='null'&&allowedKey(k))ch.push({ecole_id:CS.eid,cle:k,valeur:null});
  if(!ch.length){setState('ok');return}CS.busy=true;setState('sync');
  try{await pushRows(CS.eid,ch);ch.forEach(r=>{CS.snap[r.cle]=JSON.stringify(r.valeur)});saveSnap();setState('ok')}catch(e){setState(navigator.onLine?'wait':'off');console.warn('push',e)}finally{CS.busy=false}}
 function schedulePush(){if(!CS.eid)return;clearTimeout(CS.timer);setState('wait');CS.timer=setTimeout(push,1500)}
@@ -2757,19 +2796,33 @@ async function pull(full){if(!CS.eid||CS.busy)return;const eid=CS.eid;let rows;C
  try{rows=await fetchAll(eid,full||!CS.last?null:new Date(Date.parse(CS.last)-5000).toISOString())}catch(e){CS.busy=false;setState(navigator.onLine?'wait':'off');return}
  CS.busy=false;if(eid!==CS.eid)return;const cur=flat(db),before=Object.assign({},CS.snap),U=new Set();let n=0;
  rows.forEach(r=>{const k=r.cle,s=JSON.stringify(r.valeur),sn=CS.snap[k];if(!CS.last||r.maj>CS.last)CS.last=r.maj;
-  const pend=cur[k]!==sn&&!(cur[k]===undefined&&(sn===undefined||sn==='null'));
+  const pend=allowedKey(k)&&cur[k]!==sn&&!(cur[k]===undefined&&(sn===undefined||sn==='null'));
   if(pend){if(cur[k]===s)CS.snap[k]=s;return}
   if(sn!==s){CS.snap[k]=s;U.add(k);if(!(cur[k]===undefined&&s==='null'))n++}});
  saveSnap();
- if(n){const all=Object.assign({},CS.snap);for(const k in cur)if(cur[k]!==before[k]&&!U.has(k))all[k]=cur[k];
+ if(n){const all=Object.assign({},CS.snap);for(const k in cur)if(cur[k]!==before[k]&&!U.has(k)&&allowedKey(k))all[k]=cur[k];
   for(const k in before)if(!(k in cur)&&before[k]!=='null'&&!U.has(k))all[k]='null';
-  const keep={progOff:db.progOff};db=Object.assign(fromRows(all,eid),keep);try{ensureExt()}catch(e){}try{if(typeof phAttach==='function'&&PHok)phAttach()}catch(e){}
+  const keep={progOff:db.progOff};db=Object.assign(fromRows(all,eid),keep);ensureMe();try{ensureExt()}catch(e){}try{if(typeof phAttach==='function'&&PHok)phAttach()}catch(e){}
   CS.applying=true;try{save()}finally{CS.applying=false}RC={};softRender()}
- const c2=flat(db); if(Object.keys(c2).some(k=>c2[k]!==CS.snap[k])||Object.keys(CS.snap).some(k=>!(k in c2)&&CS.snap[k]!=='null'))schedulePush();else setState('ok')}
+ const c2=flat(db); if(Object.keys(c2).some(k=>c2[k]!==CS.snap[k]&&allowedKey(k))||Object.keys(CS.snap).some(k=>!(k in c2)&&CS.snap[k]!=='null'&&allowedKey(k)))schedulePush();else setState('ok')}
+const ME_K='esk_me';function meMap(){try{return JSON.parse(localStorage.getItem(ME_K))||{}}catch(e){return{}}}
+function setMe(eid,o){const m=meMap();m[eid]=o;lsSet(ME_K,m)}
+function ensureMe(){try{if(!SES||!db||!db.cloudId)return false;const eid=db.cloudId,me=meMap()[eid];let ch=false;
+ if(me&&me.pf){let u=db.staff.find(x=>x.pf);if(!u){db.staff.push({id:'UPF',nom:'Administrateur principal ESKOLARIA (plateforme)',roles:['ADMIN'],login:me.identifiant,pwd:'•',pf:1});ch=true}CS.pfUser=true;CS.myRole='ADMIN';return ch}
+ if(!me)return false;CS.myRole=me.role;let p=person(SES.pid);
+ if(!p&&me.pid)p=[...db.staff,...db.teachers].find(x=>x.id===me.pid);
+ if(!p)p=[...db.staff,...db.teachers].find(x=>loginOf(db,x).toLowerCase()===me.identifiant);
+ if(!p&&STAFF_R.includes(me.role)){p={id:SES.pid||me.pid||('U'+Date.now().toString(36)),nom:me.role==='ADMIN'?'Administrateur de l’établissement':(ROLES[me.role]||[me.role])[0],roles:[me.role],login:me.identifiant,pwd:'•'};db.staff.push(p);ch=true}
+ if(p&&STAFF_R.includes(me.role)&&!(p.roles||[]).includes(me.role)){p.roles=[me.role,...(p.roles||[])];ch=true}
+ if(p&&SES.pid!==p.id){SES.pid=p.id;lsSet('ctd_session',SES)}
+ if(p&&!rolesOf(p).includes(SES.role)){const rs=rolesOf(p);if(rs.length){SES.role=rs.includes(me.role)?me.role:rs[0];lsSet('ctd_session',SES)}}
+ return ch}catch(e){console.warn('ensureMe',e);return false}}
+{const _r=render;render=function(){try{if(SES&&db&&db.cloudId){const p=person(SES.pid);if(!p||!rolesOf(p).includes(SES.role))ensureMe()}}catch(e){}return _r.apply(this,arguments)}}
 function softRender(){const a=document.activeElement;if(document.querySelector('.modal')||(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&a.closest('#main'))||(st&&st._ne)){CS.deferR=true;return}CS.deferR=false;if(SES)render()}
 document.addEventListener('focusout',()=>{if(CS.deferR)setTimeout(softRender,300)});
-loginReady=()=>!db.cloudId||!!CS.memOk;loginKeep=t=>!!(db.cloudId&&CS.mem&&t.login&&CS.mem[t.login.toLowerCase()]);
-function cloudStart(eid){if(CS.eid===eid)return;CS.eid=eid;loadSnap(eid);clearInterval(CS.iv);CS.iv=setInterval(()=>{pull(false);if(CS.state==='wait'||CS.state==='off')push()},20000);pull(!CS.last);CS.memOk=false;setTimeout(()=>memRefresh(),1500)}
+loginsWritable=()=>!db||!db.cloudId||allowedKey('teachers');
+loginReady=()=>!db.cloudId||(!!CS.memOk&&allowedKey('teachers'));loginKeep=t=>!!(db.cloudId&&((CS.mem&&t.login&&CS.mem[t.login.toLowerCase()])||(CS.memPid&&CS.memPid[t.id])));
+function cloudStart(eid){if(CS.eid===eid)return;CS.eid=eid;{const me=meMap()[eid];if(me){CS.myRole=me.role;if(me.pf)CS.pfUser=true}}loadSnap(eid);clearInterval(CS.iv);CS.iv=setInterval(()=>{pull(false);if(CS.state==='wait'||CS.state==='off')push()},20000);pull(!CS.last);CS.memOk=false;setTimeout(()=>memRefresh(),1500)}
 function cloudStop(){clearInterval(CS.iv);clearTimeout(CS.timer);CS.eid=null;CS.mem=null;CS.memOk=false}
 window.addEventListener('online',()=>{if(CS.eid){push();pull(false)}});window.addEventListener('offline',()=>setState('off'));
 window.addEventListener('focus',()=>{if(CS.eid)pull(false)});
@@ -2784,17 +2837,17 @@ async function loadSchool(m){const eid=m.ecole_id,sid=sidOf(eid);const rows=awai
  const d=fromRows(R,eid);if(!d.school.nom||d.school.nom==='Établissement')d.school.nom=m.ecoles?.nom||d.school.nom;lsSet(keyOf(sid),JSON.stringify(d,(k,v)=>k==='progOff'?undefined:v));lsSet(snapK(eid),{s:R,l:last});return{sid,d}}
 async function cloudLogin(id){const{data:u}=await SB.auth.getUser();const uidv=u&&u.user&&u.user.id;if(!uidv)throw new Error('session');
  const{data:pa}=await SB.rpc('est_admin_plateforme');if(pa)return{pf:true};
- let{data:M,error}=await SB.from('membres').select('ecole_id,identifiant,role,doit_changer,ecoles(nom,actif)').eq('user_id',uidv);if(error)throw error;
+ let{data:M,error}=await SB.from('membres').select('ecole_id,identifiant,role,doit_changer,pid,ecoles(nom,actif)').eq('user_id',uidv);if(error)throw error;
  if(!M||!M.length){await SB.auth.signOut();return{err:'Ce compte n’est rattaché à aucun établissement.'}}
  const M0=M.length;M=M.filter(m=>m.ecoles&&m.ecoles.actif!==false);if(!M.length){await SB.auth.signOut();return{err:M0?'Établissement suspendu. Contactez l’administrateur de la plateforme ESKOLARIA.':'Compte inconnu.'}}
  const out=[],L=[];for(const m of M){const{sid,d}=await loadSchool(m);L.push({id:sid,nom:d.school.nom});
-  let p=[...d.staff,...d.teachers].find(x=>loginOf(d,x).toLowerCase()===m.identifiant);
+  let p=(m.pid&&[...d.staff,...d.teachers].find(x=>x.id===m.pid))||[...d.staff,...d.teachers].find(x=>loginOf(d,x).toLowerCase()===m.identifiant);
   const mr=m.role==='SADMIN'?'ADMIN':m.role;
   if(!p&&STAFF_R.includes(mr)){p={id:'U'+Date.now().toString(36),nom:mr==='ADMIN'?'Administrateur de l’établissement':'Administrateur',roles:[mr],login:m.identifiant,pwd:'•'};d.staff.push(p)}
   if(p&&STAFF_R.includes(mr)){const keep=(p.roles||[]).filter(r=>r!==mr&&r!=='SADMIN'&&r!=='ADMIN'&&r!=='PROV');p.roles=d.staff.includes(p)?[mr,...keep]:[...keep,mr]}
   else if(p&&d.staff.includes(p)===false){p.roles=(p.roles||[]).filter(r=>r!=='ADMIN'&&r!=='PROV'&&r!=='SADMIN')}
   stripSA(d);lsSet(keyOf(sid),JSON.stringify(d,(k,v)=>k==='progOff'?undefined:v));
-  if(p)out.push({sch:sid,idt:identOf(d,p),nom:p.nom,first:!!m.doit_changer})}
+  if(p){if(loginOf(d,p).toLowerCase()!==m.identifiant){p.login=m.identifiant;lsSet(keyOf(sid),JSON.stringify(d,(k,v)=>k==='progOff'?undefined:v))}setMe(m.ecole_id,{role:mr,identifiant:m.identifiant,pid:p.id});if(!m.pid)SB.rpc('lier_fiche',{p_ecole:m.ecole_id,p_pid:p.id}).then(()=>{},()=>{});out.push({sch:sid,idt:identOf(d,p),nom:p.nom,first:!!m.doit_changer})}}
  setSchools(L);if(out.length)useSchool(out[0].sch);return{M:out}}
 const er=t=>{const e=document.getElementById('lgErr');if(e)e.textContent=tr(t)};
 lgAuth=async function(){const id=($('#lgI')?.value||'').trim().toLowerCase(),pw=$('#lgP')?.value||'';LG.id=id;
@@ -2809,7 +2862,7 @@ lgAuth=async function(){const id=($('#lgI')?.value||'').trim().toLowerCase(),pw=
   if(opts.length===1)return lgGo(opts[0][0],opts[0][1]);LG.auth={id,M:r.M,sch:r.M[0].sch,r:''};renderLogin()}
  catch(e){console.warn(e);er('Serveur injoignable. Vérifiez votre connexion internet.')}finally{const b2=document.querySelector('.lgo');if(b2)b2.disabled=false}};
 pinForm=function(){toast(tr('Demandez à l’administrateur ou au proviseur de votre établissement de réinitialiser votre mot de passe.'))};
-{const _lo=logout;logout=function(){try{SB.auth.signOut()}catch(e){}cloudStop();CS.pfUser=false;return _lo.apply(this,arguments)}}
+{const _lo=logout;logout=function(){CS.loggingOut=true;setTimeout(()=>{CS.loggingOut=false},3000);try{SB.auth.signOut()}catch(e){}cloudStop();CS.pfUser=false;CS.myRole='';try{localStorage.removeItem(ME_K)}catch(e){}return _lo.apply(this,arguments)}}
 pwForce=function(){const p=ME();if(!p||document.getElementById('pwF'))return;const m=document.createElement('div');m.className='modal';m.id='pwF';
  m.innerHTML=`<div class="box" style="max-width:420px"><h3>Définissez votre mot de passe</h3><p class="mute keep" style="margin:0 0 10px">Votre mot de passe actuel est provisoire. Choisissez un mot de passe personnel (8 caractères au moins) pour continuer.</p>
  <label style="display:block;margin-bottom:10px"><span>Nouveau mot de passe</span><input id="pwF1" type="password" autocomplete="new-password"></label><label style="display:block;margin-bottom:10px"><span>Confirmer le mot de passe</span><input id="pwF2" type="password" autocomplete="new-password"></label>
@@ -2880,7 +2933,7 @@ const ROLE_OPTS=[['ADMIN','Administrateur de l’établissement'],['PROV','Provi
 window.pfOuvrir=async function(eid){try{const{data:u}=await SB.auth.getUser();const{data:me}=await SB.from('plateforme_admins').select('identifiant');const ident=(me&&me[0]&&me[0].identifiant)||'plateforme';
  const{data:E}=await SB.from('ecoles').select('id,nom').eq('id',eid);const m={ecole_id:eid,identifiant:ident,role:'ADMIN',ecoles:{nom:E&&E[0]?E[0].nom:''}};toast('Ouverture…');
  const{sid,d}=await loadSchool(m);let p=d.staff.find(x=>x.pf);if(!p){p={id:'UPF',nom:'Administrateur principal ESKOLARIA (plateforme)',roles:['ADMIN'],login:ident,pwd:'•',pf:1};d.staff.push(p)}else{p.login=ident;p.roles=['ADMIN']}
- lsSet(keyOf(sid),JSON.stringify(d,(k,v)=>k==='progOff'?undefined:v));setSchools([{id:sid,nom:d.school.nom}]);useSchool(sid);CS.pf=false;CS.pfUser=true;
+ lsSet(keyOf(sid),JSON.stringify(d,(k,v)=>k==='progOff'?undefined:v));setMe(eid,{pf:1,role:'ADMIN',identifiant:ident,pid:'UPF'});setSchools([{id:sid,nom:d.school.nom}]);useSchool(sid);CS.pf=false;CS.pfUser=true;CS.myRole='ADMIN';
  lgGo({sch:sid,idt:identOf(d,p),nom:p.nom,first:false},'ADMIN')}catch(e){toast('Ouverture impossible : '+(e.message||e))}};
 window.pfRetour=function(){cloudStop();SES=null;try{localStorage.removeItem('ctd_session')}catch(e){}pfOpen()};
 window.pfRoles=async function(eid){const[{data:E},{data:M,error}]=await Promise.all([SB.from('ecoles').select('id,nom').eq('id',eid),SB.from('membres').select('user_id,identifiant,role,doit_changer').eq('ecole_id',eid)]);if(error)return toast(error.message);
@@ -2908,7 +2961,8 @@ delSchool=function(){toast('La suppression d’établissement est réservée à 
 
 /* comptes en ligne (Paramètres) */
 const gest=()=>['ADMIN','PROV'].includes(ROLE());
-async function memRefresh(){if(!CS.eid)return;const{data,error}=await SB.from('membres').select('user_id,identifiant,role,doit_changer').eq('ecole_id',CS.eid);if(!error){CS.mem={};data.forEach(x=>CS.mem[x.identifiant]=x);if(!CS.memOk){CS.memOk=true;if(!db.loginV2&&SES)setTimeout(()=>render(),50)}if(location.hash==='#reglages')softRender()}}
+async function memRefresh(){if(!CS.eid)return;const{data,error}=await SB.from('membres').select('user_id,identifiant,role,doit_changer,pid').eq('ecole_id',CS.eid);if(!error){CS.mem={};CS.memPid={};data.forEach(x=>{CS.mem[x.identifiant]=x;if(x.pid)CS.memPid[x.pid]=x});
+  if(allowedKey('teachers')){let ch=0;[...db.staff,...db.teachers].forEach(q=>{const x=CS.memPid[q.id];if(x&&loginOf(db,q)!==x.identifiant){q.login=x.identifiant;ch++}});if(ch)save()}if(!CS.memOk){CS.memOk=true;if(!db.loginV2&&SES)setTimeout(()=>render(),50)}if(location.hash==='#reglages')softRender()}}
 const roleFor=p=>db.teachers.includes(p)?'ENS':((p.roles||[]).includes('SADMIN')||(p.roles||[]).includes('ADMIN')?'ADMIN':(p.roles||[]).includes('PROV')?'PROV':(p.roles||[])[0]||'ENS');
 function genPwd2(p){const[ln]=tSplit(p);const w=(LNRM(ln).replace(/[^A-Z]/g,' ').trim().split(/\s+/)[0]||'Eskolaria').slice(0,10).toLowerCase();return w[0].toUpperCase()+w.slice(1)+'@'+String(10000+Math.floor(Math.random()*90000))}
 function credInfo(nom,id,pw,titre){const m=document.createElement('div');m.className='modal';const url=location.origin+location.pathname;
@@ -2921,31 +2975,39 @@ window.cloudCreate=function(k,id){const p=(k==='s'?db.staff:db.teachers).find(x=
  pwModal('Créer le compte en ligne',`${p.nom} — identifiant « ${L} ». Communiquez-lui ce mot de passe provisoire ; il devra le changer à sa première connexion.`,async v=>{
   const tmp=supabase.createClient(CLOUD.url,CLOUD.key,{auth:{persistSession:false,autoRefreshToken:false,storageKey:'esk_tmp'}});
   const{data,error}=await tmp.auth.signUp({email:mail(L),password:v});if(error)throw new Error(/registered|exists/i.test(error.message)?'Cet identifiant est déjà pris sur la plateforme : modifiez l’identifiant puis recommencez.':error.message);
-  const uidv=data.user&&data.user.id;if(!uidv)throw new Error('Compte non créé.');const{error:e2}=await SB.rpc('lier_membre',{p_ecole:CS.eid,p_user:uidv,p_identifiant:L,p_role:roleFor(p)});if(e2)throw e2;
+  const uidv=data.user&&data.user.id;if(!uidv)throw new Error('Compte non créé.');const{error:e2}=await SB.rpc('lier_membre',{p_ecole:CS.eid,p_user:uidv,p_identifiant:L,p_role:roleFor(p),p_pid:p.id});if(e2)throw e2;
   try{await tmp.auth.signOut()}catch(e){}await memRefresh();credInfo(p.nom,L,v,'Compte en ligne créé')},genPwd2(p))};
-window.cloudReset=function(identifiant){const x=CS.mem&&CS.mem[identifiant];if(!x||!gest())return;const p=[...db.staff,...db.teachers].find(q=>loginOf(db,q)===identifiant)||{nom:identifiant};
+window.cloudReset=function(identifiant){const x=CS.mem&&CS.mem[identifiant];if(!x||!gest())return;const p=(x.pid&&[...db.staff,...db.teachers].find(q=>q.id===x.pid))||[...db.staff,...db.teachers].find(q=>loginOf(db,q)===identifiant)||{nom:identifiant};
  pwModal('Réinitialiser le mot de passe',`${p.nom} — identifiant « ${identifiant} ». Un mot de passe provisoire est proposé (modifiable). Il devra être changé à la prochaine connexion.`,async v=>{const{error}=await SB.rpc('reinit_mdp',{p_ecole:CS.eid,p_user:x.user_id,p_mdp:v});if(error)throw error;await memRefresh();credInfo(p.nom,identifiant,v,'Mot de passe réinitialisé')},genPwd2(p))};
 window.cloudRemove=function(identifiant){const x=CS.mem&&CS.mem[identifiant];if(!x||!gest())return;confirmBox(`Retirer l’accès en ligne de « ${identifiant} » ?`,async()=>{const{error}=await SB.rpc('retirer_membre',{p_ecole:CS.eid,p_user:x.user_id});if(error)return toast(error.message);await memRefresh();toast('Accès retiré')})};
 comptesCard=function(){if(!CS.mem&&CS.eid){CS.mem={};memRefresh()}const T=db.teachers.slice().sort((a,b)=>a.nom.localeCompare(b.nom)),M=CS.mem||{};
- const row=(k,p,prof)=>{const L=loginOf(db,p),x=M[L];return`<tr><td>${esc(p.nom)}</td><td><input class="lgin" style="max-width:190px;padding:4px 8px" value="${esc(L)}" ${x?'disabled title="Compte en ligne créé : identifiant verrouillé"':''} onchange="setLogin('${k}','${p.id}',this)"></td><td><small>${prof}</small></td>
+ const row=(k,p,prof)=>{const x=(CS.memPid&&CS.memPid[p.id])||M[loginOf(db,p)],L=x?x.identifiant:loginOf(db,p);return`<tr><td>${esc(p.nom)}</td><td><input class="lgin" style="max-width:190px;padding:4px 8px" value="${esc(L)}" ${x?'disabled title="Compte en ligne créé : identifiant verrouillé"':''} onchange="setLogin('${k}','${p.id}',this)"></td><td><small>${prof}</small></td>
   <td>${x?(x.doit_changer?'<span class="tag" style="background:#fff3d6;color:#8a6d1d">Actif — mot de passe provisoire</span>':'<span class="tag" style="background:#e3f4e6;color:#1d6b33">Actif</span>'):'<small class="mute">Pas de compte en ligne</small>'}</td>
   <td class="n" style="white-space:nowrap">${gest()?(x?`${(x.role==='ADMIN'||x.role==='SADMIN')&&!CS.pfUser&&ROLE()!=='ADMIN'?'':`<button class="s" onclick="cloudReset('${esc(L)}')">Réinitialiser</button>`}${(x.role==='ADMIN'||x.role==='SADMIN')&&!CS.pfUser?'':` <button class="s d" onclick="cloudRemove('${esc(L)}')">Retirer</button>`}`:`<button class="s" onclick="cloudCreate('${k}','${p.id}')">Créer le compte</button>`):''}</td></tr>`};
  return`<div class="row" style="align-items:center"><h3 style="flex:1;margin:0">Comptes en ligne</h3><button class="s f0" onclick="CS.mem=null;render()">Actualiser</button><button class="s f0" title="Télécharger" style="font-size:16px;line-height:1;padding:5px 10px" onclick="dlComptes()">⬆</button></div>
  <p class="mute keep" style="margin:6px 0 10px">Chaque personne se connecte avec son identifiant et son mot de passe. Créez son compte en ligne avec un mot de passe provisoire : elle le changera à sa première connexion. Les mots de passe ne sont jamais visibles ni stockés dans les données de l’établissement.</p>
- <div class="tbl" style="max-height:420px"><table><tr><th>Nom</th><th>Identifiant</th><th>Profil</th><th>Compte en ligne</th><th></th></tr>${db.staff.filter(u=>!u.pf).map(u=>row('s',u,(u.roles||[]).map(r=>ROLES[r][0]).join(' / '))).join('')}${T.map(t=>row('t',t,'Enseignant'+(db.classes.some(c=>c.pp===t.id)?' · Prof. principal':''))).join('')}</table></div>`};
+ <div class="tbl" style="max-height:420px"><table><tr><th>Nom</th><th>Identifiant</th><th>Profil</th><th>Compte en ligne</th><th></th></tr>${db.staff.filter(u=>!u.pf).map(u=>row('s',u,(u.roles||[]).map(r=>ROLES[r][0]).join(' / '))).join('')}${T.map(t=>row('t',t,'Enseignant'+(db.classes.some(c=>c.pp===t.id)?' · Prof. principal':''))).join('')}</table></div>${llHist()}`};
 dlComptes=function(){const L=[['Nom','Profil','Identifiant','Compte en ligne']],M=CS.mem||{};db.staff.forEach(u=>L.push([u.nom,(u.roles||[]).map(r=>ROLES[r][0]).join(' / '),loginOf(db,u),M[loginOf(db,u)]?'actif':'à créer']));db.teachers.forEach(t=>L.push([t.nom,'Enseignant',loginOf(db,t),M[loginOf(db,t)]?'actif':'à créer']));
  download('comptes-'+today()+'.csv','﻿'+L.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\n'),'text/csv')};
 {const _sl=setLogin;setLogin=function(k,id,inp){const p=(k==='s'?db.staff:db.teachers).find(x=>x.id===id);if(p&&CS.mem&&CS.mem[loginOf(db,p)]){inp.value=loginOf(db,p);return toast('Compte en ligne déjà créé : identifiant verrouillé.')}return _sl.apply(this,arguments)}}
 
+/* changement d'identifiant par l'enseignant (compte en ligne) */
+changeMyLogin=async function(v){const p=ME();if(!p)throw new Error('Session introuvable.');const old=loginOf(db,p);
+ if(!navigator.onLine)throw new Error('Connexion Internet requise pour changer d’identifiant.');
+ const{error}=await SB.rpc('changer_identifiant',{p_ecole:CS.eid,p_nouveau:v});if(error)throw new Error(/existe|utilis|pris/i.test(error.message)?'Cet identifiant est déjà utilisé sur la plateforme.':error.message);
+ applyLogin(p,v);const me=meMap()[CS.eid];if(me){me.identifiant=v;setMe(CS.eid,me)}save();CS.mem=null;setTimeout(()=>pull(false),800)};
+idStatus=p=>{const M=CS.mem;if(!M)return'';return(CS.memPid&&CS.memPid[p.id])||M[loginOf(db,p)]?'<span class="tag" style="background:#e3f4e6;color:#1d6b33">Compte en ligne</span>':'<small class="mute">Pas de compte en ligne</small>'};
+{const _il=idList;idList=function(){if(!CS.mem&&CS.eid)memRefresh().then(()=>{const q=document.getElementById('idQ');if(q)q.dispatchEvent(new Event('input'))});return _il.apply(this,arguments)}}
 /* indicateur de synchronisation */
 document.head.insertAdjacentHTML('beforeend','<style>#cloudSt{font:600 11px Inter,"Segoe UI",Arial,sans-serif;margin-right:10px;white-space:nowrap}@media(max-width:700px){#cloudSt{display:none}}</style>');
 {const _r=render;render=function(){const r=_r.apply(this,arguments);try{const h=document.querySelector('header');if(h&&SES&&!document.getElementById('cloudSt')){const s=document.createElement('span');s.id='cloudSt';const w=document.getElementById('who');w?w.before(s):h.appendChild(s)}setState(CS.state)}catch(e){}return r}}
 
 /* démarrage : session en ligne obligatoire */
 if(!localStorage.getItem('esk_auth')){SES=null;try{localStorage.removeItem('ctd_session')}catch(e){}}
-else if(SES&&db.cloudId)cloudStart(db.cloudId);
+else if(SES&&db.cloudId){ensureMe();cloudStart(db.cloudId)}
 if(db&&db.cloudId){stripSA(db);try{localStorage.setItem(keyOf(curSchool()),JSON.stringify(db,(k,v)=>k==='progOff'?undefined:v))}catch(e){}}if(SES)SES.sa=0;
-SB.auth.getSession().then(async({data})=>{if(!data.session&&SES&&navigator.onLine){logout();return}if(data.session){try{const{data:pa}=await SB.rpc('est_admin_plateforme');if(pa){CS.pfUser=true;if(!SES)pfOpen();else render()}}catch(e){}}}).catch(()=>{});
+SB.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT'&&SES&&db&&db.cloudId&&!CS.loggingOut){toast('Session expirée : reconnectez-vous.');logout()}});
+SB.auth.getSession().then(async({data,error})=>{if(!error&&!data.session&&SES&&db&&db.cloudId&&navigator.onLine&&!localStorage.getItem('esk_auth')){logout();return}if(data.session){try{const{data:pa}=await SB.rpc('est_admin_plateforme');if(pa){CS.pfUser=true;if(!SES)pfOpen();else render()}}catch(e){}}}).catch(()=>{});
 SB.rpc('plateforme_initialisee').then(({data,error})=>{if(error)return;CS.init=!!data;if(!data&&!SES&&!CS.pf)renderLogin()}).catch(()=>{});
 Object.assign(I18N_EN,{'Créer un nouvel établissement':'Create a new school','Connexion…':'Signing in…','Serveur injoignable. Vérifiez votre connexion internet.':'Server unreachable. Check your internet connection.','8 caractères au moins.':'At least 8 characters.'});
 })()}
