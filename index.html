@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0a1a3a"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <title>ESKOLARIA — Plateforme de gestion scolaire moderne et digitalisée</title>
 <style>
 :root{--gold:#c9a24a;--gold2:#e8cf8a;--gold3:#9c7a2c;--side1:#1b3d9f;--side2:#0c2266;--ink:#14182b;--mute:#6b7280;--line:#e9e4d6;--bg:#f6f3ec;--card:#ffffff;--soft:#fbf8f1;--head:#14328f;--ok:#15803d;--bad:#b42318;--warn:#a15c07;--shadow:0 1px 2px rgba(10,20,40,.05),0 8px 24px -12px rgba(10,20,40,.18)}
@@ -236,7 +236,11 @@ const num=v=>{const x=+String(v??'').replace(',','.');return isNaN(x)?0:x};
 function pill(p){if(p==null)return'<span class="mute">—</span>';const c=p>=100?['#dcf3e3','#166534']:p>=80?['#eaf6d9','#3f6212']:p>=50?['#fbefd2','#92400e']:['#fbe3df','#9f1d12'];return`<span class="pill" style="background:${c[0]};color:${c[1]}">${(Math.round(p*10)/10).toLocaleString('fr-FR')} %</span>`}
 function heat(p){if(p==null)return'<td class="c mute">—</td>';const c=p>=100?'#cdebd6':p>=80?'#e4f2cc':p>=50?'#f8e7bf':p>0?'#f6d3cc':'#f1ede3';return`<td><div class="hc" style="background:${c}">${Math.round(p)} %</div></td>`}
 function toast(t){document.querySelectorAll('.toast').forEach(x=>x.remove());const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),2300)}
-function download(name,content,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+/* © DJAWILL : mention sur tout document imprimé ou exporté */
+const CP_TXT='© DJAWILL';
+function cpStamp(html){if(typeof html!=='string'||html.indexOf('eskcp')>=0)return html;const css=`<style>.eskcp{font:600 7.5pt Arial,Helvetica,sans-serif;color:#4b5563;letter-spacing:.3px;white-space:nowrap}@media print{.eskcp{position:fixed;right:6mm;bottom:2.5mm;z-index:99}}@media screen{.eskcp{position:fixed;right:12px;bottom:8px;background:#fff;padding:2px 9px;border-radius:6px;box-shadow:0 1px 5px rgba(0,0,0,.25);z-index:99}}@media screen and (max-width:760px){body{padding:6px!important}.page,.fpg{zoom:.52}}@media screen and (max-width:430px){.page,.fpg{zoom:.46}}</style>`;const div=`<div class="eskcp">${CP_TXT}</div>`;
+ let h=html.includes('</head>')?html.replace('</head>',css+'</head>'):css+html;return h.includes('</body>')?h.replace(/<\/body>(?![\s\S]*<\/body>)/,div+'</body>'):h+div}
+function download(name,content,type){if(/csv/i.test(type||'')&&typeof content==='string'&&!/^messages-/.test(name))content=content.replace(/\s*$/,'')+'\r\n"'+CP_TXT+'"\r\n';const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
 function refocus(id){const i=document.getElementById(id);if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}
 function imgToData(file,max=280){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>{const img=new Image();img.onload=()=>{const s=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.82))};img.onerror=rej;img.src=r.result};r.onerror=rej;r.readAsDataURL(file)})}
 function confirmBox(msg,ok,no){const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="box" style="max-width:460px"><h3>Confirmation</h3><p style="margin:0">${msg}</p><div class="row" style="justify-content:flex-end;margin:18px 0 0"><button data-n>Annuler</button><button class="p" data-y>Confirmer</button></div></div>`;document.body.appendChild(m);m.querySelector('[data-n]').onclick=()=>{m.remove();if(no)no()};m.querySelector('[data-y]').onclick=()=>{m.remove();ok()}}
@@ -393,7 +397,7 @@ const CARDCSS=()=>[...document.styleSheets[0].cssRules].filter(r=>/^\.(id|nop)/.
 function preview(title,body,land){const wrap=/class="page/.test(body)?body:`<div class="page">${body}</div>`;
  const html=`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PCSS}${CARDCSS()}${WMCSS()}${land?'@page{size:A4 landscape}':''}@media screen{body{background:#5b5f66;padding:18px}.page{background:#fff;width:${land?'277mm':'190mm'};margin:0 auto 18px;padding:8mm;box-shadow:0 6px 22px rgba(0,0,0,.4)}}</style></head><body>${wrap}</body></html>`;
  const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="box" style="width:min(1180px,100%);height:94vh;display:flex;flex-direction:column;padding:14px"><div class="row" style="align-items:center;margin-bottom:10px"><h3 style="flex:1;margin:0">Aperçu — ${esc(title)}</h3><button class="p f0" data-p>Imprimer</button><button class="f0" data-x>Fermer</button></div><iframe title="Aperçu" style="flex:1;border:1px solid var(--line);border-radius:8px;width:100%;background:#5b5f66"></iframe></div>`;
- document.body.appendChild(m);const f=m.querySelector('iframe');f.srcdoc=html;window.__lastPreview=html;m.querySelector('[data-x]').onclick=()=>m.remove();m.querySelector('[data-p]').onclick=()=>{f.contentWindow.focus();f.contentWindow.print()}}
+ document.body.appendChild(m);const f=m.querySelector('iframe');f.srcdoc=cpStamp(html);window.__lastPreview=cpStamp(html);m.querySelector('[data-x]').onclick=()=>m.remove();m.querySelector('[data-p]').onclick=()=>{f.contentWindow.focus();f.contentWindow.print()}}
 function entete(en){const s=db.school;const L=`RÉPUBLIQUE DU CAMEROUN<br><i>Paix – Travail – Patrie</i><br>MINISTÈRE DES ENSEIGNEMENTS SECONDAIRES<br>${esc(s.delegation)}<br><b>${esc(s.nom)}</b><br><i>${esc(s.devise)}</i><br>${s.bp?'B.P. '+esc(s.bp)+' – ':''}${esc(s.ville)}${s.tel?' – Tél. '+esc(s.tel):''}`;
  const R=`REPUBLIC OF CAMEROON<br><i>Peace – Work – Fatherland</i><br>MINISTRY OF SECONDARY EDUCATION<br>WEST REGIONAL DELEGATION<br><b>${esc(s.nomEn)}</b><br><i>${esc(s.deviseEn)}</i><br>${esc(s.ville)}`;
  return`<table class="ent"><tr><td>${en?R:L}</td><td class="mid">${s.logo?`<img src="${s.logo}" style="height:54px;max-width:100%;object-fit:contain"><br>`:''}${esc(s.annee)}</td><td>${en?L:R}</td></tr></table><div style="height:2px;background:linear-gradient(90deg,#0a1a3a,#c9a24a,#0a1a3a);margin:3px 0 4px"></div>`}
@@ -2563,7 +2567,7 @@ function fPrint(){const t=st.fm.t,F=FORMS[t],d=fData(t),numbered=['transfert','p
  if(t==='transfert'&&d.rn)db.fregs.push({id:uid('R'),t:'releve',num:d.rnnum||'',at:nowLocal(),by:meName(),label:'Relevé du concours d’entrée en 6ème — '+(d.nom||'')});
  if(d.tid&&['priseservice','presence','conge'].includes(t)){const x=fTch(d.tid);if(x){if(d.grade&&!x.grade)x.grade=d.grade;if(d.mat&&!x.mat)x.mat=d.mat}}
  const html=`<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>${esc(F.l)}</title><style>${FCSS}@page{size:A4 portrait;margin:0}body{margin:0}.fpg{box-shadow:none;margin:0}.fpg:last-child{page-break-after:auto}</style></head><body>${F.html(d)}</body></html>`;
- const fr_=document.createElement('iframe');fr_.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';document.body.appendChild(fr_);fr_.srcdoc=html;fr_.onload=()=>{setTimeout(()=>{try{fr_.contentWindow.focus();fr_.contentWindow.print()}catch(e){}setTimeout(()=>fr_.remove(),60000)},250)};
+ const fr_=document.createElement('iframe');fr_.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';document.body.appendChild(fr_);fr_.srcdoc=cpStamp(html);fr_.onload=()=>{setTimeout(()=>{try{fr_.contentWindow.focus();fr_.contentWindow.print()}catch(e){}setTimeout(()=>fr_.remove(),60000)},250)};
  if(numbered)d.num=fNext(t);if(t==='transfert')d.rnnum=fNext('releve');
  save();render();toast('Document inscrit au registre — impression…')}
 function fReprint(id){const r=(db.fregs||[]).find(x=>x.id===id);if(!r||!r.d||!FORMS[r.t])return;st.fm.t=r.t;st.fm.d[r.t]=JSON.parse(JSON.stringify(r.d));render()}
@@ -2746,6 +2750,92 @@ function monCompte(){const p=ME();if(!p)return;const L=loginOf(db,p),prof=!p.pf,
   catch(e){E.style.color='#b93838';E.textContent=e.message||String(e);ok.disabled=false}};ok.onclick=go;$('#mcL').addEventListener('keydown',e=>{if(e.key==='Enter')go()});setTimeout(()=>$('#mcL').focus(),30)}}
 {const _r=render;render=function(){const r=_r.apply(this,arguments);try{const b=document.getElementById('logoutBtn');let a=document.getElementById('acctBtn');
  if(SES&&ME()&&ROLE()!=='ELV'&&!(ME()||{}).pf){if(!a&&b){a=document.createElement('button');a.id='acctBtn';a.className='f0';a.textContent='👤 Mon compte';a.title='Identifiant et mot de passe';a.onclick=monCompte;b.before(a)}}else if(a)a.remove()}catch(e){}return r}}
+
+/* ---------- © DJAWILL + ergonomie mobile (téléphones, tablettes) ---------- */
+/* bulletins imprimés */
+if(typeof bulletinDoc==='function'){const _bd=bulletinDoc;bulletinDoc=function(){return cpStamp(_bd.apply(this,arguments))}}
+/* PDF (jsPDF) et Excel (SheetJS) : pied de page « © DJAWILL » sur chaque page / feuille */
+function cpPdfStamp(d){try{const n=d.internal.getNumberOfPages();for(let i=1;i<=n;i++){d.setPage(i);const W=d.internal.pageSize.getWidth(),H=d.internal.pageSize.getHeight();d.setFont('helvetica','normal');d.setFontSize(7);d.setTextColor(75,85,99);d.text(CP_TXT,W-6,H-3.5,{align:'right'});d.setTextColor(0)}}catch(e){}}
+function cpPatchLibs(){try{if(window.jspdf&&window.jspdf.jsPDF&&!window.jspdf.__cp){const J=window.jspdf.jsPDF;
+  const P=function(){const d=new J(...arguments);['save','output'].forEach(k=>{const o=d[k];if(typeof o==='function')d[k]=function(){if(!d.__cp){d.__cp=1;cpPdfStamp(d)}return o.apply(d,arguments)}});return d};
+  Object.setPrototypeOf(P,J);P.prototype=J.prototype;P.API=J.API;window.jspdf.jsPDF=P;window.jspdf.__cp=1}}catch(e){}
+ try{if(window.XLSX&&!XLSX.__cp){const w=XLSX.writeFile;XLSX.writeFile=function(wb){try{wb.Props=Object.assign({},wb.Props,{Author:'DJAWILL',Company:CP_TXT});(wb.SheetNames||[]).forEach(n=>{const ws=wb.Sheets[n];if(ws)XLSX.utils.sheet_add_aoa(ws,[[''],[CP_TXT]],{origin:-1})})}catch(e){}return w.apply(this,arguments)};XLSX.__cp=1}}catch(e){}}
+if(typeof loadLib==='function'){const _ll=loadLib;loadLib=function(){return _ll.apply(this,arguments).then(r=>{cpPatchLibs();return r})}}
+cpPatchLibs();
+
+/* « © DJAWILL » en haut à droite de toutes les pages */
+document.body.insertAdjacentHTML('beforeend',`<div id="eskCopyFix" aria-hidden="true">${CP_TXT}</div>`);
+function cpHeader(){const h=document.querySelector('header');if(!h)return;let c=document.getElementById('eskCopy');if(!c){c=document.createElement('span');c.id='eskCopy';c.textContent=CP_TXT;c.title='ESKOLARIA — © DJAWILL'}if(h.lastElementChild!==c)h.appendChild(c)}
+function cpMobile(){const ph=matchMedia('(max-width:820px)').matches;document.body.classList.toggle('esk-ph',ph);
+ const a=document.getElementById('acctBtn');if(a){a.textContent=ph?'👤':'👤 Mon compte';a.setAttribute('aria-label','Mon compte')}
+ const l=document.getElementById('logoutBtn');if(l){l.textContent=ph?'⏻':'⏻ DÉCONNEXION';l.setAttribute('aria-label','Déconnexion')}
+ const t=document.getElementById('themeBtn');if(t){if(t.innerHTML!=='◐')t.dataset.full=t.innerHTML;t.innerHTML=ph?'◐':t.dataset.full;t.setAttribute('aria-label','Thème')}
+ document.querySelectorAll('#tsub .lgb').forEach(b=>{if(!/^(EN|FR)$/.test(b.textContent))b.dataset.full=b.textContent;b.textContent=ph?(/English/.test(b.dataset.full)?'EN':'FR'):b.dataset.full});
+ const app=document.getElementById('app');document.body.classList.toggle('inapp',!!(app&&app.style.display!=='none'&&SES));
+ document.body.classList.toggle('hasbar',!!document.getElementById('gbar'))}
+{const _r=render;render=function(){const r=_r.apply(this,arguments);try{cpHeader();cpMobile()}catch(e){}return r}}
+/* écran d'accès : « © DJAWILL » sous l'année scolaire */
+function cpLogin(){const L=document.getElementById('login');if(!L)return;const sm=L.querySelector('.lhead small');if(sm&&!(sm.nextElementSibling&&sm.nextElementSibling.classList.contains('eskcpl')))sm.insertAdjacentHTML('afterend',`<div class="eskcpl">${CP_TXT}</div>`)}
+if(typeof renderLogin==='function'){const _rl=renderLogin;renderLogin=function(){const r=_rl.apply(this,arguments);try{cpLogin();cpMobile()}catch(e){}return r}}
+{let tm;addEventListener('resize',()=>{clearTimeout(tm);tm=setTimeout(()=>{try{cpMobile()}catch(e){}},120)})}
+{const _mc=monCompte;monCompte=function(){const r=_mc.apply(this,arguments);try{if(document.body.classList.contains('esk-ph')&&typeof toggleTheme==='function'){const row=[...document.querySelectorAll('.modal .box .row')].pop();if(row&&!row.querySelector('[data-th]')){const b=document.createElement('button');b.setAttribute('data-th','');b.textContent='◐ Changer de thème';b.onclick=()=>{toggleTheme();try{cpMobile()}catch(e){}};row.prepend(b)}}}catch(e){}return r}}
+/* fermer le menu latéral après un choix (téléphone) */
+document.addEventListener('click',e=>{const n=document.getElementById('nav');if(n&&n.classList.contains('open')&&e.target.closest('#nav a,#nav button[data-h],#nav .nl'))setTimeout(()=>n.classList.remove('open'),120)});
+document.addEventListener('click',e=>{const n=document.getElementById('nav');if(n&&n.classList.contains('open')&&!e.target.closest('#nav')&&!e.target.closest('#menuBtn'))n.classList.remove('open')},true);
+/* fenêtres : fermeture par Échap */
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const m=[...document.querySelectorAll('.modal')].pop();if(m&&!m.id){const x=m.querySelector('[data-x]');if(x)x.click()}});
+
+document.head.insertAdjacentHTML('beforeend',`<style id="eskMobileCss">
+#eskCopy{font:700 10.5px/1 Inter,"Segoe UI",Arial,sans-serif;letter-spacing:.06em;color:var(--mute);white-space:nowrap;margin-left:4px;opacity:.9;align-self:flex-start;padding-top:2px}
+body[data-theme=suivi] #eskCopy{color:#d5e2f4}
+#login .eskcpl{display:block;margin-top:3px;font:700 10.5px/1.2 Inter,"Segoe UI",Arial,sans-serif;letter-spacing:.14em;color:#8a6d1d}
+#eskCopyFix{position:fixed;top:6px;right:10px;z-index:70;font:700 10.5px/1 Inter,"Segoe UI",Arial,sans-serif;letter-spacing:.06em;color:#fff;background:rgba(10,26,58,.55);padding:4px 8px;border-radius:8px;pointer-events:none}
+body.inapp #eskCopyFix{display:none}
+html{-webkit-text-size-adjust:100%}
+button,.btn,a,select,input{touch-action:manipulation}
+.tbl{-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+/* tablettes */
+@media (min-width:821px) and (max-width:1180px){.app{grid-template-columns:214px 1fr}aside{width:214px}main{padding:18px}.card{padding:16px}header{padding:10px 16px;gap:10px}}
+/* téléphones */
+@media (max-width:820px){
+ header{flex-wrap:nowrap!important;gap:6px!important;padding:8px 10px calc(8px) 8px!important;min-height:54px;align-items:center}
+ header h1{font-size:16px!important;flex:1 1 auto!important;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0}
+ #menuBtn{min-width:40px;height:40px;padding:0!important;font-size:18px}
+ #who{display:none!important}
+ header>button.f0,#tbox button,#acctBtn,#logoutBtn{min-width:38px;height:38px;padding:0 9px!important;font-size:15px!important;letter-spacing:0!important;border-radius:10px!important;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto}
+ #tbox{display:flex;flex-direction:row!important;gap:4px!important;align-items:center}
+ #tsub{display:flex;gap:4px;margin:0!important}#tsub .lgb{min-width:34px;height:38px;font-size:11px!important;padding:0 6px!important}
+ header{position:sticky;padding-top:13px!important}
+ #eskCopy{position:absolute;top:2px;right:9px;font-size:8.5px;margin:0;padding:0;letter-spacing:.08em}
+ #tbox #themeBtn{display:none!important}
+ main{padding:10px 10px 16px!important}
+ body.hasbar main{padding-bottom:112px!important}
+ .card{padding:14px 12px!important;border-radius:12px;margin-bottom:12px}
+ h3{font-size:15px}
+ input,select,textarea{font-size:16px!important;min-height:40px}
+ input[type=checkbox],input[type=radio]{min-height:0}
+ button,.btn{min-height:36px}
+ .row{gap:8px}.row>label{min-width:calc(50% - 8px)}
+ .row>label.f0,.row>.f0{min-width:0}
+ th,td{font-size:13px}
+ .grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px}
+ .toast{left:12px!important;right:12px!important;bottom:calc(96px + env(safe-area-inset-bottom))!important;text-align:center}
+ #gbar{left:6px!important;right:6px!important;transform:none!important;bottom:calc(6px + env(safe-area-inset-bottom))!important;border-radius:16px;padding:4px 4px 6px}
+ #gbar.low{transform:translateY(calc(100% + 2px))!important}
+ #gbar .gbt{-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent);scroll-snap-type:x proximity;padding-right:18px}
+ #gbar .gbt button{min-width:62px!important;scroll-snap-align:start;font-size:10px!important}
+ .modal{align-items:flex-end!important;padding:0!important}
+ .modal .box{width:100%!important;max-width:100%!important;max-height:92vh;max-height:92dvh;border-radius:18px 18px 0 0!important;padding:18px 14px calc(16px + env(safe-area-inset-bottom))!important;animation:eskUp .22s ease}
+ .modal .box>.row:last-child{position:sticky;bottom:-16px;background:inherit;padding-top:8px;margin-bottom:0}
+ .modal .box .row[style*="justify-content:flex-end"]>button{flex:1 1 auto}
+ .modal iframe{min-height:60vh}
+ aside{width:84vw!important;max-width:300px;left:-320px!important}aside.open{left:0!important}
+ body:has(aside.open)::after{content:"";position:fixed;inset:0;background:rgba(6,12,28,.45);z-index:19}
+}
+@media (max-width:420px){.row>label{min-width:100%}.grid{grid-template-columns:1fr 1fr!important}.ggrid{grid-template-columns:1fr 1fr!important}}
+@keyframes eskUp{from{transform:translateY(30px);opacity:.4}to{transform:none;opacity:1}}
+@media print{#eskCopyFix,#gbar{display:none!important}}
+</style>`);
 
 /* ---------- ESKOLARIA en ligne : comptes Supabase + synchronisation (version web uniquement) ---------- */
 const CLOUD=typeof ESK_CLOUD!=='undefined'?ESK_CLOUD:null;
