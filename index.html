@@ -2771,11 +2771,13 @@ function useSchool(c){try{localStorage.setItem(CURK,c)}catch(e){}db=loadDbFor(c)
 async function loadSchool(m){const eid=m.ecole_id,sid=sidOf(eid);const rows=await fetchAll(eid,null),R={};let last=null;rows.forEach(r=>{R[r.cle]=JSON.stringify(r.valeur);if(!last||r.maj>last)last=r.maj});
  const d=fromRows(R,eid);if(!d.school.nom||d.school.nom==='Établissement')d.school.nom=m.ecoles?.nom||d.school.nom;lsSet(keyOf(sid),JSON.stringify(d,(k,v)=>k==='progOff'?undefined:v));lsSet(snapK(eid),{s:R,l:last});return{sid,d}}
 async function cloudLogin(id){const{data:u}=await SB.auth.getUser();const uidv=u&&u.user&&u.user.id;if(!uidv)throw new Error('session');
- const{data:M,error}=await SB.from('membres').select('ecole_id,identifiant,role,doit_changer,ecoles(nom)').eq('user_id',uidv);if(error)throw error;
+ const{data:pa}=await SB.rpc('est_admin_plateforme');if(pa)return{pf:true};
+ let{data:M,error}=await SB.from('membres').select('ecole_id,identifiant,role,doit_changer,ecoles(nom,actif)').eq('user_id',uidv);if(error)throw error;
  if(!M||!M.length){await SB.auth.signOut();return{err:'Ce compte n’est rattaché à aucun établissement.'}}
+ const M0=M.length;M=M.filter(m=>m.ecoles&&m.ecoles.actif!==false);if(!M.length){await SB.auth.signOut();return{err:M0?'Établissement suspendu. Contactez l’administrateur de la plateforme ESKOLARIA.':'Compte inconnu.'}}
  const out=[],L=[];for(const m of M){const{sid,d}=await loadSchool(m);L.push({id:sid,nom:d.school.nom});
   let p=[...d.staff,...d.teachers].find(x=>loginOf(d,x).toLowerCase()===m.identifiant);
-  if(!p&&['SADMIN','ADMIN','PROV'].includes(m.role)){p={id:'U'+Date.now().toString(36),nom:'Administrateur',roles:m.role==='SADMIN'?['SADMIN','ADMIN']:[m.role],login:m.identifiant,pwd:'•'};d.staff.push(p);lsSet(keyOf(sid),JSON.stringify(d))}
+  if(!p&&['SADMIN','ADMIN','PROV'].includes(m.role)){p={id:'U'+Date.now().toString(36),nom:m.role==='SADMIN'?'Administrateur principal':'Administrateur',roles:m.role==='SADMIN'?['SADMIN','ADMIN']:[m.role],login:m.identifiant,pwd:'•'};d.staff.push(p);lsSet(keyOf(sid),JSON.stringify(d))}
   if(p)out.push({sch:sid,idt:identOf(d,p),nom:p.nom,first:!!m.doit_changer})}
  setSchools(L);if(out.length)useSchool(out[0].sch);return{M:out}}
 const er=t=>{const e=document.getElementById('lgErr');if(e)e.textContent=tr(t)};
@@ -2786,7 +2788,7 @@ lgAuth=async function(){const id=($('#lgI')?.value||'').trim().toLowerCase(),pw=
  er('Connexion…');const b=document.querySelector('.lgo');if(b)b.disabled=true;
  try{const{error}=await SB.auth.signInWithPassword({email:mail(id),password:pw});
   if(error){LG.fail++;if(LG.fail>=5){LG.lockT=Date.now()+30000;LG.fail=0}$('#lgP').value='';$('#lgP').focus();return er(/fetch|network/i.test(error.message)?'Serveur injoignable. Vérifiez votre connexion internet.':'Identifiant ou mot de passe incorrect.')}
-  LG.fail=0;const r=await cloudLogin(id);if(r.err)return er(r.err);if(!r.M.length){await SB.auth.signOut();return er('Compte introuvable dans les données de l’établissement. Contactez l’administrateur.')}
+  LG.fail=0;const r=await cloudLogin(id);if(r.pf){LG.id='';return pfOpen()}if(r.err)return er(r.err);if(!r.M.length){await SB.auth.signOut();return er('Compte introuvable dans les données de l’établissement. Contactez l’administrateur.')}
   const opts=r.M.flatMap(m=>{const d=dbFor(m.sch)||JSON.parse(localStorage.getItem(keyOf(m.sch)));return rolesIn(d,findIdent(d,m.idt)).map(x=>[m,x])});
   if(opts.length===1)return lgGo(opts[0][0],opts[0][1]);LG.auth={id,M:r.M,sch:r.M[0].sch,r:''};renderLogin()}
  catch(e){console.warn(e);er('Serveur injoignable. Vérifiez votre connexion internet.')}finally{const b2=document.querySelector('.lgo');if(b2)b2.disabled=false}};
@@ -2801,29 +2803,61 @@ pwForce=function(){const p=ME();if(!p||document.getElementById('pwF'))return;con
   E.textContent=tr('Enregistrement…');const{error}=await SB.auth.updateUser({password:a});if(error){E.textContent=error.message;return}await SB.rpc('mdp_change');m.remove();toast(tr('Mot de passe enregistré.'))};
  m.querySelector('[data-ok]').onclick=ok;m.addEventListener('keydown',e=>{if(e.key==='Enter')ok()})};
 
-/* créer un établissement en ligne */
-function newCloudSchool(){const m=document.createElement('div');m.className='modal';
- m.innerHTML=`<div class="box" style="max-width:460px"><h3>Créer un établissement</h3><p class="mute keep" style="margin:0 0 10px">Vous en deviendrez l’administrateur principal. Vous ajouterez ensuite les enseignants et le personnel, puis créerez leurs comptes dans Paramètres.</p>
- <label style="display:block;margin-bottom:10px"><span>Nom de l’établissement</span><input id="ncN" placeholder="Lycée bilingue de …"></label>
- <label style="display:block;margin-bottom:10px"><span>Votre identifiant (administrateur)</span><input id="ncI" autocapitalize="off" spellcheck="false" placeholder="ex. admin.lycee"></label>
- <label style="display:block;margin-bottom:10px"><span>Mot de passe (8 caractères au moins)</span><input id="ncP" type="password" autocomplete="new-password"></label>
- <label style="display:block;margin-bottom:10px"><span>Confirmer le mot de passe</span><input id="ncP2" type="password" autocomplete="new-password"></label>
- <div id="ncE" style="color:#b93838;font-size:13px;min-height:18px"></div><div class="row" style="justify-content:flex-end;margin:8px 0 0"><button data-x>Annuler</button><button class="p" data-ok>Créer</button></div></div>`;
- document.body.appendChild(m);i18nApply(m);m.querySelector('[data-x]').onclick=()=>m.remove();setTimeout(()=>$('#ncN').focus(),30);
- m.querySelector('[data-ok]').onclick=async()=>{const nom=$('#ncN').value.trim(),id=$('#ncI').value.trim().toLowerCase(),pw=$('#ncP').value,E=$('#ncE');
-  if(nom.length<3){E.textContent=tr('Indiquez le nom de l’établissement.');return}if(!/^[a-z0-9._-]{3,30}$/.test(id)){E.textContent=tr('Identifiant : 3 à 30 caractères (lettres, chiffres, point, tiret).');return}
-  if(pw.length<8){E.textContent=tr('8 caractères au moins.');return}if(pw!==$('#ncP2').value){E.textContent=tr('Les deux saisies ne correspondent pas.');return}
-  E.textContent=tr('Création en cours…');const bt=m.querySelector('[data-ok]');bt.disabled=true;
-  try{const{data,error}=await SB.auth.signUp({email:mail(id),password:pw});if(error){bt.disabled=false;E.textContent=/registered|exists/i.test(error.message)?tr('Cet identifiant est déjà utilisé. Choisissez-en un autre.'):error.message;return}
-   if(!data.session){const s=await SB.auth.signInWithPassword({email:mail(id),password:pw});if(s.error)throw s.error}
-   const{data:eid,error:e2}=await SB.rpc('creer_ecole',{p_nom:nom,p_identifiant:id});if(e2)throw e2;
-   const d=baseDb(nom);d.staff=[{id:'U1',nom:'Administrateur principal',roles:['SADMIN','ADMIN'],login:id,pwd:'•'}];d.cloudId=eid;
-   const R=flat(d);await pushRows(eid,Object.entries(R).map(([cle,s])=>({ecole_id:eid,cle,valeur:JSON.parse(s)})));
-   const sid=sidOf(eid);lsSet(keyOf(sid),JSON.stringify(d));lsSet(snapK(eid),{s:R,l:new Date().toISOString()});setSchools([{id:sid,nom}]);useSchool(sid);m.remove();
-   lgGo({sch:sid,idt:identOf(d,d.staff[0]),nom:d.staff[0].nom,first:false},'SADMIN');toast(tr('Établissement créé. Bienvenue !'))}
-  catch(e){console.warn(e);bt.disabled=false;E.textContent=tr('Erreur : ')+(e.message||e)}}}
-window.newCloudSchool=newCloudSchool;
-{const _rl=renderLogin;renderLogin=function(){_rl.apply(this,arguments);const f=document.querySelector('#login .lbody form');if(f&&!LG.auth&&!document.getElementById('ncBtn'))f.insertAdjacentHTML('afterend',`<div style="text-align:center;margin-top:10px"><button type="button" id="ncBtn" class="lforgot" onclick="newCloudSchool()">＋ ${esc(tr('Créer un nouvel établissement'))}</button></div>`)}}
+/* administration de la plateforme (administrateur principal ESKOLARIA) */
+document.head.insertAdjacentHTML('beforeend',`<style id="pfCss">.pfbox{background:var(--card,#fff);color:var(--ink,#1c2333);border-radius:18px;width:100%;max-width:1080px;padding:22px 24px;box-shadow:0 24px 48px -20px rgba(0,0,0,.55);border-top:4px solid #c9a24a;max-height:calc(100vh - 36px);overflow:auto}
+.pfhead{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:14px}.pfhead img{width:54px;height:54px;border-radius:50%;border:2px solid #c9a24a;background:#fff;padding:3px}.pfhead h2{margin:0;font:800 20px Inter,"Segoe UI",Arial,sans-serif;color:#14328f;letter-spacing:.06em}.pfhead small{display:block;color:#8a6d1d;letter-spacing:.12em;text-transform:uppercase;font-size:11px;margin-top:2px}
+.pfkpi{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 14px}.pfkpi div{flex:1;min-width:150px;border:1px solid var(--line,#e3e6ee);border-radius:12px;padding:10px 12px}.pfkpi b{display:block;font-size:22px;color:#14328f}.pfkpi span{font-size:12px;color:var(--mute,#6b7280)}
+.pfbox table{width:100%;border-collapse:collapse;font-size:13.5px}.pfbox th{text-align:left;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8a6d1d;padding:8px;border-bottom:1px solid var(--line,#e3e6ee)}.pfbox td{padding:8px;border-bottom:1px solid var(--line,#e3e6ee);vertical-align:top}
+.pfbox .tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px}</style>`);
+function pfOpen(){CS.pf=true;$('#app').style.display='none';try{if(cmrFrame.el)cmrFrame.el.style.display='none'}catch(e){}try{hideBars()}catch(e){}const L=$('#login');L.style.display='flex';L.classList.remove('esk');document.title='ESKOLARIA — Administration de la plateforme';pfRender()}
+window.pfOpen=pfOpen;
+async function pfRender(){const L=$('#login');if(!L.querySelector('.pfbox'))L.innerHTML='<div class="pfbox"><p class="mute keep">Chargement…</p></div>';
+ const[{data:u},{data:E,error:e1},{data:M,error:e2},{data:me}]=await Promise.all([SB.auth.getUser(),SB.from('ecoles').select('id,nom,cree_le,actif').order('cree_le',{ascending:true}),SB.from('membres').select('ecole_id,user_id,identifiant,role,doit_changer'),SB.from('plateforme_admins').select('identifiant')]);
+ if(e1||e2){L.innerHTML=`<div class="pfbox"><p style="color:#b93838">Chargement impossible : ${esc((e1||e2).message)}</p><button onclick="pfRender()">Réessayer</button> <button onclick="pfLogout()">Déconnexion</button></div>`;return}
+ const ident=(me&&me[0]&&me[0].identifiant)||'',by=e=>M.filter(m=>m.ecole_id===e),act=E.filter(e=>e.actif).length;
+ const rows=E.map(e=>{const mm=by(e.id),ad=mm.filter(m=>m.role==='SADMIN');return`<tr><td><b>${esc(e.nom)}</b><br><small class="mute keep">Créé le ${esc(new Date(e.cree_le).toLocaleDateString('fr-FR'))}</small></td>
+  <td>${ad.map(a=>`<code>${esc(a.identifiant)}</code>${a.doit_changer?' <small class="mute keep">(mot de passe provisoire)</small>':''}`).join('<br>')||'<small class="mute keep">aucun</small>'}</td>
+  <td style="text-align:center">${mm.length}</td>
+  <td>${e.actif?'<span class="tag" style="background:#e3f4e6;color:#1d6b33">Actif</span>':'<span class="tag" style="background:#fde4e0;color:#a5281b">Suspendu</span>'}</td>
+  <td style="white-space:nowrap;text-align:right">${ad.map(a=>`<button class="s" onclick="pfReset('${e.id}','${a.user_id}','${esc(a.identifiant)}')">Réinitialiser le mot de passe</button>`).join(' ')} <button class="s ${e.actif?'d':''}" onclick="pfStatut('${e.id}',${!e.actif})">${e.actif?'Suspendre':'Réactiver'}</button></td></tr>`}).join('');
+ L.innerHTML=`<div class="pfbox"><div class="pfhead"><img src="${ESK_FAV}" alt=""><div style="flex:1"><h2>ESKOLARIA</h2><small>Administration de la plateforme</small></div><div style="text-align:right"><b>${esc(ident)}</b><br><small class="mute keep">Administrateur principal</small></div><button class="s" onclick="pfPwd()">Mon mot de passe</button><button class="s" onclick="pfLogout()">Déconnexion</button></div>
+ <div class="pfkpi"><div><b>${E.length}</b><span>établissement(s)</span></div><div><b>${act}</b><span>actif(s)</span></div><div><b>${M.length}</b><span>compte(s) en ligne</span></div></div>
+ <div class="row" style="align-items:center;margin:0 0 10px"><h3 style="flex:1;margin:0">Établissements</h3><button class="p f0" onclick="pfNew()">＋ Créer un établissement</button></div>
+ <p class="mute keep" style="margin:0 0 10px">Vous seul pouvez créer un établissement. Vous créez en même temps son administrateur principal, avec un mot de passe provisoire qu’il changera à sa première connexion. Il crée ensuite lui-même les comptes de son personnel. Vous n’avez pas accès aux données des établissements (élèves, notes).</p>
+ <div style="overflow:auto"><table><tr><th>Établissement</th><th>Administrateur</th><th>Comptes</th><th>État</th><th></th></tr>${rows||'<tr><td colspan=5><small class="mute keep">Aucun établissement pour le moment.</small></td></tr>'}</table></div></div>`}
+window.pfRender=pfRender;
+function pfForm(title,fields,okLabel,cb){const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="box" style="max-width:460px"><h3>${esc(title)}</h3>${fields.map(f=>f.html||`<label style="display:block;margin-bottom:10px"><span>${esc(f.l)}</span><input id="${f.id}" ${f.t?`type="${f.t}"`:''} autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(f.ph||'')}"></label>`).join('')}<div id="pfE" style="color:#b93838;font-size:13px;min-height:18px"></div><div class="row" style="justify-content:flex-end;margin:8px 0 0"><button data-x>Annuler</button><button class="p" data-ok>${esc(okLabel)}</button></div></div>`;
+ document.body.appendChild(m);m.querySelector('[data-x]').onclick=()=>m.remove();setTimeout(()=>{const i=m.querySelector('input');i&&i.focus()},30);
+ const E=m.querySelector('#pfE'),bt=m.querySelector('[data-ok]');bt.onclick=async()=>{bt.disabled=true;E.style.color='#b93838';try{const r=await cb(m,E);if(r!==false)m.remove()}catch(e){E.textContent=e.message||String(e)}finally{bt.disabled=false}};return m}
+const vId=v=>/^[a-z0-9._-]{3,30}$/.test(v);
+window.pfNew=function(){pfForm('Créer un établissement',[{id:'pnN',l:'Nom de l’établissement',ph:'Lycée bilingue de …'},{id:'pnI',l:'Identifiant de son administrateur principal',ph:'ex. admin.lbyom'},{id:'pnP',l:'Mot de passe provisoire (8 caractères au moins)'}],'Créer',async(m,E)=>{
+ const nom=$('#pnN').value.trim(),id=$('#pnI').value.trim().toLowerCase(),pw=$('#pnP').value;
+ if(nom.length<3){E.textContent='Indiquez le nom de l’établissement.';return false}if(!vId(id)){E.textContent='Identifiant : 3 à 30 caractères (lettres minuscules, chiffres, point, tiret).';return false}if(pw.length<8){E.textContent='Mot de passe : 8 caractères au moins.';return false}
+ E.style.color='#8a6d1d';E.textContent='Création en cours…';
+ const tmp=supabase.createClient(CLOUD.url,CLOUD.key,{auth:{persistSession:false,autoRefreshToken:false,storageKey:'esk_tmp'}});
+ const{data:su,error:e1}=await tmp.auth.signUp({email:mail(id),password:pw});if(e1)throw new Error(/registered|exists/i.test(e1.message)?'Cet identifiant est déjà utilisé sur la plateforme. Choisissez-en un autre.':e1.message);
+ const uidv=su.user&&su.user.id;if(!uidv)throw new Error('Compte non créé.');try{await tmp.auth.signOut()}catch(e){}
+ const{data:eid,error:e2}=await SB.rpc('creer_ecole',{p_nom:nom});if(e2)throw e2;
+ const{error:e3}=await SB.rpc('lier_membre',{p_ecole:eid,p_user:uidv,p_identifiant:id,p_role:'SADMIN'});if(e3)throw e3;
+ m.remove();await pfRender();pfInfo(nom,id,pw);return false})};
+function pfInfo(nom,id,pw){const m=document.createElement('div');m.className='modal';const url=location.origin+location.pathname;
+ m.innerHTML=`<div class="box" style="max-width:480px"><h3>Établissement créé</h3><p class="mute keep" style="margin:0 0 10px">Transmettez ces informations à l’administrateur de <b>${esc(nom)}</b>. Il devra changer son mot de passe à la première connexion.</p>
+ <pre id="pfTxt" style="white-space:pre-wrap;background:var(--soft,#f4f6fb);border:1px solid var(--line,#e3e6ee);border-radius:10px;padding:12px;font-size:13px">ESKOLARIA — ${esc(nom)}\nAdresse : ${esc(url)}\nIdentifiant : ${esc(id)}\nMot de passe provisoire : ${esc(pw)}</pre>
+ <div class="row" style="justify-content:flex-end;margin:8px 0 0"><button data-c>Copier</button><button class="p" data-x>Fermer</button></div></div>`;document.body.appendChild(m);
+ m.querySelector('[data-x]').onclick=()=>m.remove();m.querySelector('[data-c]').onclick=()=>{try{navigator.clipboard.writeText(m.querySelector('#pfTxt').textContent);toast('Copié')}catch(e){}}}
+window.pfReset=function(eid,uidv,ident){pfForm('Réinitialiser le mot de passe',[{html:`<p class="mute keep" style="margin:0 0 10px">Administrateur « ${esc(ident)} ». Le nouveau mot de passe est provisoire et devra être changé à la prochaine connexion.</p>`},{id:'prP',l:'Nouveau mot de passe provisoire (8 caractères au moins)'}],'Valider',async(m,E)=>{const v=$('#prP').value;if(v.length<8){E.textContent='8 caractères au moins.';return false}
+ const{error}=await SB.rpc('reinit_mdp',{p_ecole:eid,p_user:uidv,p_mdp:v});if(error)throw error;await pfRender();toast('Mot de passe réinitialisé')})};
+window.pfStatut=function(eid,actif){confirmBox(actif?'Réactiver cet établissement ? Ses utilisateurs pourront de nouveau se connecter.':'Suspendre cet établissement ? Plus aucun de ses utilisateurs ne pourra se connecter ni accéder à ses données, jusqu’à sa réactivation. Les données sont conservées.',async()=>{const{error}=await SB.rpc('statut_ecole',{p_ecole:eid,p_actif:actif});if(error)return toast(error.message);await pfRender();toast(actif?'Établissement réactivé':'Établissement suspendu')})};
+window.pfPwd=function(){pfForm('Changer mon mot de passe',[{id:'ppA',l:'Nouveau mot de passe (10 caractères au moins)',t:'password'},{id:'ppB',l:'Confirmer',t:'password'}],'Enregistrer',async(m,E)=>{const a=$('#ppA').value;if(a.length<10){E.textContent='10 caractères au moins.';return false}if(a!==$('#ppB').value){E.textContent='Les deux saisies ne correspondent pas.';return false}
+ const{error}=await SB.auth.updateUser({password:a});if(error)throw error;toast('Mot de passe enregistré.')})};
+window.pfLogout=async function(){try{await SB.auth.signOut()}catch(e){}CS.pf=false;document.title=APP_NAME+' — '+APP_TAG;renderLogin()};
+/* première mise en service : création du compte administrateur principal de la plateforme (une seule fois) */
+window.pfInit=function(){pfForm('Initialiser la plateforme',[{html:'<p class="mute keep" style="margin:0 0 10px">Ce compte deviendra l’administrateur principal de la plateforme ESKOLARIA : lui seul pourra créer des établissements. Cette étape n’est possible qu’une seule fois.</p>'},{id:'piI',l:'Votre identifiant',ph:'ex. djawill'},{id:'piP',l:'Mot de passe (10 caractères au moins)',t:'password'},{id:'piQ',l:'Confirmer le mot de passe',t:'password'}],'Créer mon compte',async(m,E)=>{
+ const id=$('#piI').value.trim().toLowerCase(),pw=$('#piP').value;if(!vId(id)){E.textContent='Identifiant : 3 à 30 caractères (lettres minuscules, chiffres, point, tiret).';return false}if(pw.length<10){E.textContent='Mot de passe : 10 caractères au moins.';return false}if(pw!==$('#piQ').value){E.textContent='Les deux saisies ne correspondent pas.';return false}
+ E.style.color='#8a6d1d';E.textContent='Création…';const{data,error}=await SB.auth.signUp({email:mail(id),password:pw});if(error)throw new Error(/registered|exists/i.test(error.message)?'Cet identifiant est déjà utilisé.':error.message);
+ if(!data.session){const s=await SB.auth.signInWithPassword({email:mail(id),password:pw});if(s.error)throw s.error}
+ const{error:e2}=await SB.rpc('initialiser_plateforme',{p_identifiant:id});if(e2){await SB.auth.signOut();throw e2}CS.init=true;m.remove();pfOpen();toast('Vous êtes l’administrateur principal de la plateforme.');return false})};
+{const _rl=renderLogin;renderLogin=function(){if(CS.pf){pfRender();return}_rl.apply(this,arguments);const f=document.querySelector('#login .lbody form');if(f&&!LG.auth&&CS.init===false&&!document.getElementById('pfInitBtn'))f.insertAdjacentHTML('afterend',`<div style="text-align:center;margin-top:10px"><button type="button" id="pfInitBtn" class="lforgot" onclick="pfInit()">Initialiser la plateforme (première mise en service)</button></div>`)}}
 
 /* comptes en ligne (Paramètres) */
 const gest=()=>['ADMIN','PROV'].includes(ROLE());
@@ -2859,7 +2893,8 @@ document.head.insertAdjacentHTML('beforeend','<style>#cloudSt{font:600 11px Inte
 /* démarrage : session en ligne obligatoire */
 if(!localStorage.getItem('esk_auth')){SES=null;try{localStorage.removeItem('ctd_session')}catch(e){}}
 else if(SES&&db.cloudId)cloudStart(db.cloudId);
-SB.auth.getSession().then(({data})=>{if(!data.session&&SES&&navigator.onLine){logout()}}).catch(()=>{});
+SB.auth.getSession().then(async({data})=>{if(!data.session&&SES&&navigator.onLine){logout();return}if(data.session&&!SES){try{const{data:pa}=await SB.rpc('est_admin_plateforme');if(pa)pfOpen()}catch(e){}}}).catch(()=>{});
+SB.rpc('plateforme_initialisee').then(({data,error})=>{if(error)return;CS.init=!!data;if(!data&&!SES&&!CS.pf)renderLogin()}).catch(()=>{});
 Object.assign(I18N_EN,{'Créer un nouvel établissement':'Create a new school','Connexion…':'Signing in…','Serveur injoignable. Vérifiez votre connexion internet.':'Server unreachable. Check your internet connection.','8 caractères au moins.':'At least 8 characters.'});
 })()}
 window.addEventListener('hashchange',render);render();
