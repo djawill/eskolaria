@@ -1,0 +1,3 @@
+/cs/*
+  Access-Control-Allow-Origin: *
+  Cache-Control: no-store

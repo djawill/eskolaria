@@ -3185,6 +3185,38 @@ function notesSupprimer(){const c=cls(st.classe),a=curAff();if(!c||!a)return;con
   confirmBox(`Supprimer définitivement ${ids.length} note(s) de ${aN(a)} (séquence ${seq}) ?`,()=>{let n=0;ids.forEach(id=>{const k=id+'|'+a.id+'|'+seq;if(db.notes[k]!=null){delete db.notes[k];if(db.nmeta)delete db.nmeta[k];n++}});
    RC={};save();m.remove();render();toast(n+' note(s) supprimée(s)')})}}
 
+/* ---------- 9. Requête MINESEC (cartescolaire.cm) : relais ESKOLARIA, rapprochements multiples ---------- */
+const CS_HOST='https://cartescolaire.cm';
+function csRelay(){const h=location.host||'';return /eskolaria/.test(h)&&/^https?:/.test(location.protocol)?location.origin+'/cs':'https://eskolaria.netlify.app/cs'}
+{const _eg=extGet;extGet=async function(url){if(String(url).startsWith(CS_HOST)){const u=csRelay()+String(url).slice(CS_HOST.length);try{const c=new AbortController();setTimeout(()=>c.abort(),25000);const r=await fetch(u,{signal:c.signal,headers:{Accept:'text/html'}});if(!r.ok)throw new Error('HTTP '+r.status);const text=await r.text();if(text&&text.length>200&&/cartescolaire|search-results|result-list/i.test(text))return{text,how:'relais ESKOLARIA'};throw new Error('réponse inattendue')}catch(e){console.warn('relais carte scolaire',e.message)}}return _eg.apply(this,arguments)}}
+const csNorm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9 ]+/g,' ').replace(/\s+/g,' ').trim();
+const csToks=s=>csNorm(s).split(' ').filter(w=>w.length>1);
+function csScore(e,o){const a=csToks(e.nom),b=csToks(o.nom);if(!a.length||!b.length)return 0;const B=new Set(b);let c=0;a.forEach(w=>{if(B.has(w))c++});let s=c/Math.max(a.length,b.length);
+ if(c===0){const A=a.join(''),Bj=b.join('');if(A&&Bj&&(A.startsWith(Bj.slice(0,5))||Bj.startsWith(A.slice(0,5))))s=.15}
+ if(o.mat&&e.mat&&String(o.mat)===String(e.mat))s+=1;if(o.dn&&e.dn&&o.dn===e.dn)s+=.3;return s}
+/* code de l'établissement sur la carte scolaire : détecté d'après le nom de l'établissement */
+async function csCodeAuto(){ensureExt();const nom=csNorm(db.school&&db.school.nom);if(!nom||db.ext.csAuto===nom)return db.ext.csCode;
+ try{const{text}=await extGet(CS_HOST+'/search-matricule');const doc=new DOMParser().parseFromString(text,'text/html');let best=null,bs=0;const T=csToks(nom).filter(w=>!['LYCEE','DE','DU','LA','LE','DES','ET'].includes(w));
+  doc.querySelectorAll('select[name="school_code"] option').forEach(o=>{const v=o.value,n=csNorm(o.textContent);if(!v||!n)return;if(n===nom){best=v;bs=9;return}const N=new Set(n.split(' '));let c=T.filter(w=>N.has(w)).length;const s=c/Math.max(T.length,1)+(n.startsWith(nom.split(' ')[0])?.1:0)-(Math.abs(n.split(' ').length-nom.split(' ').length)*.02);if(s>bs){bs=s;best=v}});
+  if(best&&bs>=.99){db.ext.csCode=best;db.ext.csAuto=nom;save()}}catch(e){}return db.ext.csCode}
+rechercheCarte=async function(e){await csCodeAuto();const w=csToks(e.nom),tries=[e.nom];if(w.length>2)tries.push(w.slice(0,2).join(' '));if(w.length>1)tries.push(w[0]);const seen=new Map();let ok=0,lastErr;
+ for(const q of tries){try{const{text}=await extGet(csURL(q));ok++;parseCarte(text).forEach(o=>{if(!seen.has(o.mat))seen.set(o.mat,o)})}catch(err){lastErr=err}
+  const L0=[...seen.values()];if(L0.some(o=>csScore(e,o)>=1))break}
+ if(!ok)throw lastErr||new Error('indisponible');
+ const L=[...seen.values()].map(o=>Object.assign(o,{sc:csScore(e,o)})).filter(o=>o.sc>0).sort((x,y)=>y.sc-x.sc).slice(0,8);return L};
+const _msDlg0=msDlg;
+msDlg=function(){_msDlg0.apply(this,arguments);try{const e=MS.E[MS.i],R=MSR[e.id],m=document.getElementById('msDlg');if(!m||!Array.isArray(R))return;
+  const lab=m.querySelectorAll('input[name="msPick"]');lab.forEach(inp=>{const o=R[+inp.value];if(!o)return;const card=inp.closest('label');const D=diffOf(e,o);const info=document.createElement('div');info.style.cssText='font-size:12px;margin-top:3px';
+   const pct=Math.min(100,Math.round((o.sc>=1?o.sc-1:o.sc)*100));
+   info.innerHTML=(D.length?'<span style="color:#8a5a00">Ajustements proposés : '+D.map(d=>`${d[1]} <s>${esc(d[2]||'—')}</s> → <b>${esc(d[0]==='dn'?fr(d[3]):d[3])}</b>`).join(' · ')+'</span>':'<span style="color:#1a7f3c">Aucun ajustement : matricule, nom et date identiques.</span>')+` <span class="mute keep">· concordance du nom ${pct} %</span>`;
+   const host=card&&card.querySelector('div[style*="flex:1"]');if(host)host.appendChild(info)});
+  const h=m.querySelector('b[style*="font-size:13px"]');if(h&&R.length)h.textContent=`Résultats de la carte scolaire — ${R.length} rapprochement(s) trouvé(s)`+(R.length>1?' : choisissez la bonne ligne':'');
+  const lieu=m.querySelector('#msLieu');if(lieu&&!lieu.title)lieu.title='La carte scolaire ne publie pas le lieu de naissance : vérifiez-le sur l’acte de naissance.'}catch(err){}};
+/* sélection d'une ligne : reprise du matricule, du nom et de la date proposés (le lieu reste celui de la fiche) */
+msUse=function(j,silent){const e=MS.E[MS.i],R=MSR[e.id];if(!R||!R[j])return;R.pick=j;const o=R[j];MS.f=Object.assign(MS.f&&MS.f.id===e.id?MS.f:{id:e.id,lieu:e.lieu||''},{id:e.id,mat:o.mat||e.mat||'',nom:o.nom||e.nom||'',dn:o.dn||e.dn||''});if(!silent)msDlg()};
+/* présélection : seulement la ligne la plus concordante si elle est nette */
+msSearch=async function(force){const e=MS.E[MS.i];if(force)delete MSR[e.id];if(MSR[e.id]&&!force)return;if(force)msDlg();try{const L=await rechercheCarte(e);MSR[e.id]=L;if(L.length&&(L[0].sc>=1||(L[0].sc>=.6&&(!L[1]||L[1].sc<L[0].sc))))L.pick=0}catch(err){MSR[e.id]={err:1}}if(MS&&MS.E[MS.i]===e){if(MSR[e.id].pick!=null)msUse(MSR[e.id].pick,true);msDlg()}};
+
 /* ---------- ESKOLARIA en ligne : comptes Supabase + synchronisation (version web uniquement) ---------- */
 const CLOUD=typeof ESK_CLOUD!=='undefined'?ESK_CLOUD:null;
 if(CLOUD&&typeof supabase!=='undefined'){(function(){
