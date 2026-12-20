@@ -250,7 +250,7 @@ const weeksBetween=(d,f)=>Math.max(1,Math.round((new Date(f)-new Date(d))/864e5/
 
 /* ================= DONNÉES ================= */
 function seedDB(){const s=JSON.parse(JSON.stringify(SEED));return{v:2,
- school:{nom:'Établissement',nomEn:'School',ville:'',bp:'',tel:'',devise:'Discipline – Travail – Succès',deviseEn:'Discipline – Work – Success',chef:'',censeur:'',sg:'',delegation:'DÉLÉGATION RÉGIONALE DE L’OUEST',delegDep:'DÉLÉGATION DÉPARTEMENTALE DES HAUTS PLATEAUX',delegDepEn:'DIVISIONAL DELEGATION FOR HAUT PLATEAU',annee:'2026-2027',seuil:70,th:12,enc:14,fel:16,avt:10,blm:20,exc:30},
+ school:{nom:'Établissement',nomEn:'School',ville:'VIRTUALYCÉE',bp:'',tel:'',devise:'Discipline – Travail – Succès',deviseEn:'Discipline – Work – Success',chef:'',censeur:'',sg:'',delegation:'DÉLÉGATION RÉGIONALE DE VIRTUALYCÉE',delegationEn:'REGIONAL DELEGATION FOR VIRTUALYCÉE',delegDep:'DÉLÉGATION DÉPARTEMENTALE DE VIRTUALYCÉE',delegDepEn:'DIVISIONAL DELEGATION FOR VIRTUALYCÉE',annee:'2026-2027',seuil:70,th:12,enc:14,fel:16,avt:10,blm:20,exc:30},
  sections:s.sections,deps:s.deps,cat:s.cat,teachers:s.teachers,classes:s.classes,eleves:s.eleves,
  periodes:s.periodes.map(p=>({...p,sem:weeksBetween(p.d,p.f)})),notes:Object.assign({},s.notesInit||{}),nmeta:{},realNotes:1,disc:[],couv:{},
  staff:[{id:'U1',nom:'Administrateur système',roles:['ADMIN'],pwd:''},{id:'U2',nom:'Proviseur',roles:['PROV'],pwd:''},{id:'U3',nom:'Censeur',roles:['CENS'],pwd:''},{id:'U4',nom:'Surveillant général',roles:['SG'],pwd:''},{id:'U5',nom:'Conseiller d’orientation',roles:['COP'],pwd:''},{id:'U6',nom:'Animateur pédagogique',roles:['AP'],apDep:'',pwd:''}],
@@ -534,8 +534,8 @@ function groupStats(R,c){if(R._gs)return R._gs;const groups=[...new Set(c.aff.ma
  return R._gs={groups,out,subj}}
 function perTitle(p,en){return p[0]==='E'?(en?'Evaluation':'Évaluation')+' Nº '+p.slice(1):p[0]==='T'?(en?'Term ':'Trimestre ')+p[1]:(en?'Annual report':'Bilan annuel')}
 function entete2(en){const s=db.school;
- const F=`RÉPUBLIQUE DU CAMEROUN<br><i>Paix – Travail – Patrie</i><br>MINISTÈRE DES ENSEIGNEMENTS SECONDAIRES<br>${esc(s.delegation)}<br>${esc(s.delegDep||'')}<div class="sbn">${esc(s.nom)}</div><i>${esc(s.devise)}</i>`;
- const E=`REPUBLIC OF CAMEROON<br><i>Peace – Work – Fatherland</i><br>MINISTRY OF SECONDARY EDUCATION<br>REGIONAL DELEGATION FOR WEST<br>${esc(s.delegDepEn||'')}<div class="sbn">${esc(s.nomEn||s.nom)}</div><i>${esc(s.deviseEn||s.devise)}</i>`;
+ const F=`RÉPUBLIQUE DU CAMEROUN<br><i>Paix – Travail – Patrie</i><br>MINISTÈRE DES ENSEIGNEMENTS SECONDAIRES<br>${esc(s.delegation)}<br>${esc(s.delegDep||'DÉLÉGATION DÉPARTEMENTALE DE VIRTUALYCÉE')}<div class="sbn">${esc(s.nom)}</div><i>${esc(s.devise)}</i>`;
+ const E=`REPUBLIC OF CAMEROON<br><i>Peace – Work – Fatherland</i><br>MINISTRY OF SECONDARY EDUCATION<br>${esc(s.delegationEn||'REGIONAL DELEGATION FOR VIRTUALYCÉE')}<br>${esc(s.delegDepEn||'VIRTUALYCÉE DIVISIONAL DELEGATION')}<div class="sbn">${esc(s.nomEn||s.nom)}</div><i>${esc(s.deviseEn||s.devise)}</i>`;
  const logo=s.logo?`<img src="${s.logo}" style="height:66px">`:`<div class="sbcrest">${esc((s.nom||'').split(/\s+/).filter(w=>w.length>2).map(w=>w[0]).join('').slice(0,4))}</div>`;
  return`<table class="sbh"><tr><td>${en?E:F}</td><td class="mid">${logo}</td><td>${en?F:E}</td></tr></table>`}
 function bulletin(r,R,p,c){const en=EN(c),apc=c.modele==='F65',subs=subPeriods(p),G=groupStats(R,c),S=R.stats;
@@ -571,7 +571,7 @@ function bulletin(r,R,p,c){const en=EN(c),apc=c.modele==='F65',subs=subPeriods(p
   <div class="gh">${T.gr}</div><table class="gbox"><tr><td class="c"><div class="gl" style="color:${gd?gd[2]:'#999'}">${gd?gd[1]:'—'}</div><div class="glt">${gd?(en?gd[4]:gd[3]):''}</div></td></tr></table></td>
  </tr></table>
  ${dec||cob||ori||r.bonus?`<div class="sbdec">${dec?`<b>${en?'Class council decision':'Décision du conseil de classe'} :</b> ${esc(dec)} `:''}${ori?` &nbsp;·&nbsp; <b>${en?'Orientation':'Orientation'} :</b> ${esc(ori)}`:''}${r.bonus?` &nbsp;·&nbsp; <i>${en?'Average raised by deliberation (before':'Moyenne relevée par délibération (avant'} : ${nf(r.moyAv,en)})</i>`:''}${cob?` <i>— ${esc(cob)}</i>`:''}</div>`:''}
- <table class="sig sbsig"><tr><td>${T.pp}<br><br><br>${esc(tT(c.pp))}</td><td>${T.par}</td><td>${esc(db.school.ville||'')}, ${T.on} ____________<br>${T.chef}<br><br>${esc(db.school.chef||'')}</td></tr></table>
+ <table class="sig sbsig"><tr><td>${T.pp}<br><br><br>${esc(tT(c.pp))}</td><td>${T.par}</td><td>${esc(db.school.ville||'VIRTUALYCÉE')}, ${T.on} ____________<br>${T.chef}<br><br>${esc(db.school.chef||'')}</td></tr></table>
  <div class="sbf">${esc(db.school.nom)} / ${esc(db.school.annee)} / ${esc(c.nom)} / ${perTitle(p,en)} / ${esc(r.e.nom)}</div></div>`}
 
 V.bulletins=()=>{const cid=needClasse(myClassesDoc()),R=resultats(cid,st.per),c=R.c,sorted=[...R.res].sort((a,b)=>(a.rang||9999)-(b.rang||9999)||a.e.nom.localeCompare(b.e.nom));
@@ -705,7 +705,7 @@ V.certificats=()=>{const el=db.eleves.filter(e=>!st.classe||e.c===st.classe).sor
 function previewDocs(){const el=db.eleves.filter(e=>st.docE?e.id===st.docE:(!st.classe||e.c===st.classe)).sort((a,b)=>a.nom.localeCompare(b.nom));const pages=el.map(e=>docHTML(st.doc,e)).filter(Boolean);if(!pages.length){alert('Aucun document à produire (pas de moyenne annuelle ?).');return}preview(DOCS[st.doc][0],pages.join(''))}
 
 /* ---------- Réglages ---------- */
-V.reglages=()=>{const s=db.school;const F=[['nom','Nom de l’établissement (français)'],['nomEn','Nom (anglais)'],['delegation','Délégation régionale'],['ville','Ville'],['bp','B.P.'],['tel','Téléphone'],['devise','Devise (français)'],['deviseEn','Devise (anglais)'],['chef','Chef d’établissement'],['censeur','Censeur'],['sg','Surveillant général'],['annee','Année scolaire']];
+V.reglages=()=>{const s=db.school;const F=[['nom','Nom de l’établissement (français)'],['nomEn','Nom (anglais)'],['delegation','Délégation régionale'],['delegationEn','Délégation régionale (anglais)'],['ville','Ville'],['bp','B.P.'],['tel','Téléphone'],['devise','Devise (français)'],['deviseEn','Devise (anglais)'],['chef','Chef d’établissement'],['censeur','Censeur'],['sg','Surveillant général'],['annee','Année scolaire']];
  const T=[['seuil','Seuil de classement (% des coefficients notés)'],['th','Tableau d’honneur — bronze (moyenne ≥)'],['enc','Encouragements — argent (moyenne ≥)'],['fel','Félicitations — or (moyenne ≥)'],['avt','Avertissement de conduite automatique (h d’absences NJ ≥)'],['blm','Blâme de conduite automatique (h NJ ≥)'],['exc','Proposition d’exclusion temporaire (h NJ ≥)']];
  return`<div class="card"><h3>Établissement</h3><form onsubmit="event.preventDefault();saveEtab(this)"><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));margin:0">${F.map(([k,l])=>`<label><span>${l}</span><input name="${k}" value="${esc(s[k])}"></label>`).join('')}</div><h3 style="margin-top:18px">Seuils pédagogiques et disciplinaires</h3><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));margin:0">${T.map(([k,l])=>`<label><span>${l}</span><input name="${k}" value="${esc(s[k])}"></label>`).join('')}</div><div class="row" style="margin:14px 0 0"><button class="p f0">Enregistrer</button></div></form></div>
  <div class="card"><h3>Séquences</h3><div class="tbl"><table><tr><th>Séquence</th><th>Trimestre</th><th>Début</th><th>Fin</th><th class="n">Semaines de cours</th></tr>${db.periodes.map((p,i)=>`<tr><td>Séquence ${i+1}</td><td>T${p.t}</td><td><input type="date" value="${p.d}" onchange="db.periodes[${i}].d=this.value;save()"></td><td><input type="date" value="${p.f}" onchange="db.periodes[${i}].f=this.value;save()"></td><td class="n"><input class="ni" value="${p.sem}" onchange="db.periodes[${i}].sem=num(this.value);save()"></td></tr>`).join('')}</table></div></div>
@@ -1246,7 +1246,7 @@ async function testLiaisons(){ensureExt();const out=[];$('#lxOut').innerHTML='Te
 function saveLiaisons(f){ensureExt();const v=Object.fromEntries(new FormData(f));Object.assign(db.ext,{ige:v.ige.trim(),session:+v.session,cs:v.cs.trim(),csCode:v.csCode.trim().toUpperCase(),relay:v.relay.trim()});save();render();toast('Liaisons enregistrées')}
 const _regl7=V.reglages;V.reglages=()=>{const x=ensureExt();return _regl7().replace('<div class="card"><h3>Établissement</h3>',`<div class="card"><h3>Liaisons externes</h3><form onsubmit="event.preventDefault();saveLiaisons(this)"><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(250px,1fr));margin:0">
  <label><span>Progressions — site MINESEC</span><input name="ige" value="${esc(x.ige)}"></label><label><span>Année des progressions</span><select name="session"><option value="2" ${x.session===2?'selected':''}>2026-27</option><option value="1" ${x.session===1?'selected':''}>2025-26</option></select></label>
- <label><span>Carte scolaire — site</span><input name="cs" value="${esc(x.cs)}"></label><label><span>Code établissement (carte scolaire)</span><input name="csCode" value="${esc(x.csCode)}" placeholder="Code de l’établissement"></label>
+ <label><span>Carte scolaire — site</span><input name="cs" value="${esc(x.cs)}"></label><label><span>Code établissement (carte scolaire)</span><input name="csCode" value="${esc(x.csCode)}" placeholder="Code de l’établissement sur cartescolaire.cm (ex. OU16031I10)"></label>
  <label style="grid-column:1/-1"><span>Relais (facultatif) — adresse qui transmet les requêtes quand le navigateur bloque l’appel direct</span><input name="relay" value="${esc(x.relay)}" placeholder="https://relais.mon-etablissement.cm/?url="></label></div>
  <div class="row" style="margin:12px 0 0"><button class="p f0">Enregistrer</button><button type="button" class="f0" onclick="testLiaisons()">Tester les liaisons</button></div><div id="lxOut" class="mute"></div></form></div><div class="card"><h3>Établissement</h3>`)};
 
@@ -2420,9 +2420,9 @@ function msOk(){const e=MS.E[MS.i],F=MS.f,err=t=>{document.getElementById('msErr
  return t.innerHTML}}
 
 /* ---------- Formulaires administratifs ---------- */
-const FS0={chefT:'Proviseur',chefTEn:'Principal',sigle:'',region:'RÉGION DE L’OUEST',regionEn:'WEST REGION',dept:'DÉPARTEMENT DES HAUTS-PLATEAUX',deptEn:'UPPER-PLATEAUX DIVISION',
- dd:'DÉLÉGATION DÉPARTEMENTALE DES ENSEIGNEMENTS SECONDAIRES',ddEn:'DIVISIONAL DELEGATION OF SECONDARY EDUCATION',arr:'ARRONDISSEMENT DE BAMENDJOU',arrEn:'BAMENDJOU SUB DIVISION',bp:'',bpEn:'',ville:'',
- ampl:'MINESEC / DRH\nDRES-O / BAFOUSSAM\nDDES-HP\nINTÉRESSÉ(E)\nDOSSIER INTÉRESSÉ(E)\nCHRONO / ARCHIVES',cDT:'F38.04',cRN:'F38.04',cAPE:'F37.04',cCPS:'F37.04'};
+const FS0={chefT:'Proviseur',chefTEn:'Principal',sigle:'VIRTUALYCÉE',region:'RÉGION DE VIRTUALYCÉE',regionEn:'VIRTUALYCÉE REGION',dept:'DÉPARTEMENT DE VIRTUALYCÉE',deptEn:'VIRTUALYCÉE DIVISION',
+ dd:'DÉLÉGATION DÉPARTEMENTALE DES ENSEIGNEMENTS SECONDAIRES',ddEn:'DIVISIONAL DELEGATION OF SECONDARY EDUCATION',arr:'ARRONDISSEMENT DE VIRTUALYCÉE',arrEn:'VIRTUALYCÉE SUB DIVISION',bp:'B.P. VIRTUALYCÉE',bpEn:'PO BOX VIRTUALYCÉE',ville:'VIRTUALYCÉE',
+ ampl:'MINESEC / DRH\nDRES / VIRTUALYCÉE\nDDES / VIRTUALYCÉE\nINTÉRESSÉ(E)\nDOSSIER INTÉRESSÉ(E)\nCHRONO / ARCHIVES',cDT:'F38.04',cRN:'F38.04',cAPE:'F37.04',cCPS:'F37.04'};
 const fset=()=>(db.fset=Object.assign({},FS0,db.fset||{}));
 const fy=()=>String(new Date().getFullYear()).slice(2);
 const fYears=()=>{const m=String(db.school.annee||'').match(/(\d{4})\D+(\d{4})/);const a=m?+m[1]:new Date().getFullYear();return[a,a+1]};
@@ -2880,7 +2880,7 @@ function bkConfirm(it){const m=document.createElement('div');m.className='modal'
  m.querySelector('[data-ok]').onclick=()=>{const keepNom=$('#bkKeep').checked;m.remove();bkApply(it,keepNom)}}
 function bkApply(it,keepNom){const src=JSON.parse(JSON.stringify(it.d));delete src._esk;const cloudId=db.cloudId,oldSchool=Object.assign({},db.school),progOff=db.progOff;
  const mine=(db.staff||[]).filter(u=>u.pf||(SES&&u.id===SES.pid));let d=src.v===2?Object.assign(seedDB(),src):migrate(src);
- if(keepNom){['nom','nomEn','ville','bp','tel','sigle','csCode','logo','delegation','delegDep','delegDepEn','chef','censeur','sg'].forEach(k=>{if(oldSchool[k]!==undefined)d.school[k]=oldSchool[k]})}
+ if(keepNom){['nom','nomEn','ville','bp','tel','sigle','csCode','logo','delegation','delegationEn','delegDep','delegDepEn','chef','censeur','sg'].forEach(k=>{if(oldSchool[k]!==undefined)d.school[k]=oldSchool[k]})}
  if(cloudId){d.cloudId=cloudId;d.staff=d.staff||[];mine.forEach(u=>{if(!d.staff.some(x=>x.id===u.id))d.staff.push(u)})}else delete d.cloudId;
  [...(d.staff||[]),...(d.teachers||[])].forEach(p=>{if(p.pwd==='•')p.pwd=''});d.progOff=progOff;db=d;save();render();toast('Sauvegarde ouverte : '+(d.classes||[]).length+' classes, '+(d.eleves||[]).length+' élèves'+(cloudId?' — synchronisation en cours…':''))}
 importDB=importAny;
@@ -3216,6 +3216,20 @@ msDlg=function(){_msDlg0.apply(this,arguments);try{const e=MS.E[MS.i],R=MSR[e.id
 msUse=function(j,silent){const e=MS.E[MS.i],R=MSR[e.id];if(!R||!R[j])return;R.pick=j;const o=R[j];MS.f=Object.assign(MS.f&&MS.f.id===e.id?MS.f:{id:e.id,lieu:e.lieu||''},{id:e.id,mat:o.mat||e.mat||'',nom:o.nom||e.nom||'',dn:o.dn||e.dn||''});if(!silent)msDlg()};
 /* présélection : seulement la ligne la plus concordante si elle est nette */
 msSearch=async function(force){const e=MS.E[MS.i];if(force)delete MSR[e.id];if(MSR[e.id]&&!force)return;if(force)msDlg();try{const L=await rechercheCarte(e);MSR[e.id]=L;if(L.length&&(L[0].sc>=1||(L[0].sc>=.6&&(!L[1]||L[1].sc<L[0].sc))))L.pick=0}catch(err){MSR[e.id]={err:1}}if(MS&&MS.E[MS.i]===e){if(MSR[e.id].pick!=null)msUse(MSR[e.id].pick,true);msDlg()}};
+
+/* ---------- 10. Valeurs neutres VIRTUALYCÉE : Bangam conserve son en-tête réel ---------- */
+const FS_BANGAM={sigle:'LYBIBANGAM',region:'RÉGION DE L’OUEST',regionEn:'WEST REGION',dept:'DÉPARTEMENT DES HAUTS-PLATEAUX',deptEn:'UPPER-PLATEAUX DIVISION',arr:'ARRONDISSEMENT DE BAMENDJOU',arrEn:'BAMENDJOU SUB DIVISION',bp:'B.P. 51 BAHAM',bpEn:'PO BOX 51 BAHAM',ville:'BANGAM',ampl:'MINESEC / DRH\nDRES-O / BAFOUSSAM\nDDES-HP\nINTÉRESSÉ(E)\nDOSSIER INTÉRESSÉ(E)\nCHRONO / ARCHIVES'};
+const SC_BANGAM={ville:'Bangam',delegation:'DÉLÉGATION RÉGIONALE DE L’OUEST',delegationEn:'REGIONAL DELEGATION FOR WEST',delegDep:'DÉLÉGATION DÉPARTEMENTALE DES HAUTS PLATEAUX',delegDepEn:'DIVISIONAL DELEGATION FOR HAUT PLATEAU'};
+let _pinDone='';
+function pinBangam(){try{const s=db.school||{},key=s.nom||'';if(_pinDone===key)return;_pinDone=key;if(!/BANGAM|COLL[EÈ]GE TEST DJAWILL/i.test(key))return;
+ let ch=0;const f=db.fset||{};Object.entries(FS_BANGAM).forEach(([k,v])=>{if(f[k]==null||String(f[k]).includes('VIRTUALYCÉE')){f[k]=v;ch=1}});if(ch)db.fset=f;
+ Object.entries(SC_BANGAM).forEach(([k,v])=>{if(s[k]==null||s[k]===''||String(s[k]).includes('VIRTUALYCÉE')){s[k]=v;ch=1}});if(ch)save()}catch(e){}}
+{const _r2=render;render=function(){pinBangam();return _r2.apply(this,arguments)}}
+/* code carte scolaire : plus de code de Bangam par défaut pour les autres établissements */
+{const _cca=csCodeAuto;csCodeAuto=async function(){const before=db.ext&&db.ext.csCode;const r=await _cca.apply(this,arguments);ensureExt();
+ if(db.ext.csCode==='OU16031I10'&&!/BANGAM|COLL[EÈ]GE TEST DJAWILL/i.test(db.school&&db.school.nom||'')&&db.ext.csAuto!==csNorm(db.school&&db.school.nom)){db.ext.csCode='';save()}
+ if(!db.ext.csCode&&/BANGAM|COLL[EÈ]GE TEST DJAWILL/i.test(db.school&&db.school.nom||'')){db.ext.csCode='OU16031I10'}return db.ext.csCode}}
+{const _rc=rechercheCarte;rechercheCarte=async function(e){await csCodeAuto();if(!db.ext.csCode){toast('Code de l’établissement sur la carte scolaire introuvable : renseignez-le dans Configuration (liaisons externes).');throw new Error('code établissement manquant')}return _rc.apply(this,arguments)}}
 
 /* ---------- ESKOLARIA en ligne : comptes Supabase + synchronisation (version web uniquement) ---------- */
 const CLOUD=typeof ESK_CLOUD!=='undefined'?ESK_CLOUD:null;
