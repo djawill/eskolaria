@@ -304,8 +304,37 @@ const perSel=(k='per')=>`<label class="f0" style="min-width:170px"><span>Périod
 const seqSel=()=>`<label class="f0"><span>Séquence</span><select onchange="st.seq=+this.value;render()">${db.periodes.map((p,i)=>`<option value="${i+1}" ${st.seq===i+1?'selected':''}>Séquence ${i+1} — T${p.t}</option>`).join('')}</select></label>`;
 const seqsOf=p=>p==='AN'?[1,2,3,4,5,6]:p[0]==='T'?[2*p[1]-1,2*p[1]]:[+p[1]];
 const upTo=p=>{const m=Math.max(...seqsOf(p));return[1,2,3,4,5,6].filter(s=>s<=m)};
-const GROUPS=()=>[...new Set(['ARTS, CULTURE ET DEVELOPPEMENT PERSONNEL','LANGUES ET LITTERATURES','SCIENCES ET TECHNOLOGIES','SCIENCES HUMAINES',...db.classes.flatMap(c=>c.aff.map(a=>a.g))])];
-const MODELES={FG:'Francophone général',FS:'Francophone scientifique',F65:'6e / 5e (APC)',AG:'Anglophone general',AS:'Anglophone science'};
+const GROUPS=()=>[...new Set(['ARTS, CULTURE ET DEVELOPPEMENT PERSONNEL','LANGUES ET LITTERATURES','SCIENCES ET TECHNOLOGIES','SCIENCES HUMAINES',...(db.classes.some(c=>ensOf(c)==='tech')?['ENSEIGNEMENT GENERAL','ENSEIGNEMENT PROFESSIONNEL']:[]),...db.classes.flatMap(c=>c.aff.map(a=>a.g))])];
+const MODELES={FG:'Francophone général',FS:'Francophone scientifique',F65:'6e / 5e (APC)',FT:'Francophone technique',AG:'Anglophone general',AS:'Anglophone science',AT:'Anglophone technical'};
+/* ---------- Enseignement secondaire technique (MINESEC) ---------- */
+const NIV_GEN=['6ème','5ème','4ème','3ème','2nde','1ère','Tle'],NIV_TECH=['1ère année','2ème année','3ème année','4ème année','2nde technique','1ère technique','Tle technique'],NIV_ANG=['Form 1','Form 2','Form 3','Form 4','Form 5','Lower Sixth','Upper Sixth'];
+const NIV_ALL=[...NIV_GEN,...NIV_TECH,...NIV_ANG];
+const TECH_DOM={STT:'Tertiaire (STT)',MEC:'Génie mécanique',ELE:'Génie électrique',CIV:'Génie civil',ART:'Arts et habillement',NEW:'Filières rénovées'};
+/* [code, libellé, domaine, cycles] — offre de formation MINESEC */
+const FILIERES=[['ACA','Action et communication administratives','STT','2'],['ACC','Action et communication commerciales','STT','2'],['CG','Comptabilité et gestion','STT','2'],['ESF','Économie sociale et familiale','STT','12'],
+ ['CAPA','Carrosserie-peinture automobile','MEC','1'],['COOM','Construction d’ouvrages métalliques','MEC','1'],['MAEL','Électricité automobile','MEC','1'],['MAIN','Mécanique des moteurs diesel (injection)','MEC','1'],['MARE','Mécanique automobile (réparation)','MEC','1'],['MEFA','Mécanique de fabrication','MEC','1'],['MEFE','Tôlerie','MEC','1'],
+ ['BIJO','Bijouterie','MEC','2'],['E','Mathématiques et techniques','MEC','2'],['F1','Construction mécanique','MEC','2'],['MA','Mécanique automobile','MEC','2'],['MEM','Maintenance électromécanique','MEC','2'],['MF/CM','Tôlerie et construction métallique','MEC','2'],
+ ['AICB','Aide-chimiste biologiste','ELE','1'],['AICI','Aide-chimiste industriel','ELE','1'],['ELEQ','Électricité d’équipement','ELE','1'],['ELME','Électromécanique','ELE','1'],['ELNI','Électronique','ELE','1'],['FRCL','Froid et climatisation','ELE','1'],
+ ['CI','Chimie industrielle','ELE','2'],['F2','Électronique','ELE','2'],['F3','Électrotechnique','ELE','2'],['F5','Froid et climatisation','ELE','2'],['F7','Sciences biologiques et médico-sanitaires','ELE','2'],['F8','Sciences médico-sociales','ELE','2'],['MEHB','Maintenance des équipements hospitaliers et biomédicaux','ELE','2'],['MISE','Maintenance et installation des systèmes électroniques','ELE','2'],
+ ['CARR','Carrelage','CIV','1'],['DEBA','Dessin du bâtiment','CIV','1'],['MACO','Maçonnerie','CIV','1'],['MENU','Menuiserie','CIV','1'],['EF','Exploitation forestière','CIV','2'],['F4BA','Bâtiment','CIV','2'],['F4BE','Bureau d’études (dessin)','CIV','2'],['F4TP','Travaux publics','CIV','2'],['GTTO','Géomètre-topographe','CIV','2'],['IB','Industrie du bois','CIV','2'],['IS','Installations sanitaires','CIV','2'],['MEB','Menuiserie-ébénisterie','CIV','2'],
+ ['COME','Couture sur mesure','ART','1'],['DECOR','Décoration','ART','1'],['ESCO','Esthétique-coiffure','ART','1'],['IH','Industrie de l’habillement','ART','2']];
+const filO=code=>FILIERES.find(f=>f[0]===code);
+const nrmNiv=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[‘’`´]/g,"'").replace(/\s+/g,' ').trim();
+/* filière repérée dans un nom de classe (mot entier) */
+function filOf(name){const N=' '+nrmNiv(name).replace(/[^A-Z0-9/]+/g,' ')+' ';let best=null;FILIERES.forEach(f=>{if(N.includes(' '+f[0]+' ')&&(!best||f[0].length>best[0].length))best=f});return best}
+/* niveau d'une classe d'après son nom : général, technique ou anglophone (« 1ère » ≠ « 1ère année ») */
+function nivDetect(name){const s=nrmNiv(name),f=filOf(name);let m;
+ if(m=s.match(/^FORM\s*([1-5])\b/))return'Form '+m[1];if(/^LOWER/.test(s))return'Lower Sixth';if(/^UPPER/.test(s))return'Upper Sixth';
+ if(m=s.match(/^([1-4])\s*(?:ERE|RE|EME|ME|E|°|È)?\s*(?:A|AN|ANN|ANNEE)\b/))return NIV_TECH[+m[1]-1];
+ if(m=s.match(/^(PREMIERE|DEUXIEME|TROISIEME|QUATRIEME)\s+ANNEE\b/))return NIV_TECH[['PREMIERE','DEUXIEME','TROISIEME','QUATRIEME'].indexOf(m[1])];
+ let g=null;if(m=s.match(/^([3-6])\s*(?:EME|E|ÈME)?\b/))g={6:'6ème',5:'5ème',4:'4ème',3:'3ème'}[m[1]];else if(/^(2|SECONDE)/.test(s))g='2nde';else if(/^(1|PREMIERE)/.test(s))g='1ère';else if(/^(TLE|T\b|TERM)/.test(s))g='Tle';
+ if(g&&f){const c1=f[3].includes('1'),c2=f[3].includes('2');
+  if(['2nde','1ère','Tle'].includes(g)){if(c1&&!c2&&g!=='Tle')return g==='1ère'?'1ère année':'2ème année';return g+' technique'}
+  if(['6ème','5ème'].includes(g))return g;if(['4ème','3ème'].includes(g))return c1?{4:'4ème année',3:'3ème année'}[g[0]]:g}
+ if(g)return g;return String(name||'').split(' ')[0]}
+const ensOf=c=>c&&(c.ens||(NIV_TECH.includes(c.niv)?'tech':'gen'));
+const cycleOf=niv=>NIV_TECH.indexOf(niv)>=0?(NIV_TECH.indexOf(niv)<4?1:2):NIV_GEN.indexOf(niv)>=0?(NIV_GEN.indexOf(niv)<4?1:2):NIV_ANG.indexOf(niv)>=0?(NIV_ANG.indexOf(niv)<5?1:2):0;
+const examOf=niv=>({'3ème':'BEPC','1ère':'Probatoire','Tle':'Baccalauréat','4ème année':'CAP','1ère technique':'Probatoire technique','Tle technique':'Baccalauréat technique / BT','Form 5':'GCE O Level','Upper Sixth':'GCE A Level'})[niv]||'';
 const tOpts=(sel,depId)=>{const T=db.teachers.slice().sort((a,b)=>a.nom.localeCompare(b.nom));const A=depId?T.filter(t=>t.dep===depId):[],B=depId?T.filter(t=>t.dep!==depId):T;return`<option value="">— non affecté —</option>`+(A.length?`<optgroup label="${esc(depO(depId)?.nom||'')}">${A.map(t=>`<option value="${t.id}" ${t.id===sel?'selected':''}>${esc(t.nom)}</option>`).join('')}</optgroup><optgroup label="Autres départements">`:'')+B.map(t=>`<option value="${t.id}" ${t.id===sel?'selected':''}>${esc(t.nom)}</option>`).join('')+(A.length?'</optgroup>':'')};
 
 /* ================= CALCULS ================= */
@@ -429,10 +458,10 @@ function teacherHome(){const t=me();const rows=db.classes.flatMap(c=>c.aff.filte
 /* ---------- Sections & classes ---------- */
 function editSection(id){const s=id?secO(id):{id:uid('S'),lang:'fr'};form(id?'Modifier la section':'Nouvelle section',[{k:'nom',label:'Nom de la section (ex. Francophone, Anglophone, Technique)',req:1},{k:'lang',label:'Langue des documents',type:'select',options:[['fr','Français'],['en','Anglais']]}],s,v=>{if(id)Object.assign(s,v);else db.sections.push(v)})}
 function delSection(id){if(db.classes.some(c=>c.sec===id)){alert('Cette section contient des classes.');return}delWith('Supprimer cette section ?',()=>db.sections=db.sections.filter(s=>s.id!==id))}
-const CF=()=>[{k:'nom',label:'Nom de la classe',req:1},{k:'code',label:'Code'},{k:'sec',label:'Section',type:'select',options:db.sections.map(s=>[s.id,s.nom])},{k:'niv',label:'Niveau (ex. 6ème, 2nde, Form 1)',type:'list',options:[...new Set(db.classes.map(c=>c.niv))],req:1},{k:'modele',label:'Modèle de bulletin',type:'select',options:Object.entries(MODELES)},{k:'lang',label:'Langue du bulletin',type:'select',options:[['fr','Français'],['en','Anglais / English']]},{k:'pp',label:'Professeur principal',type:'html',html:''}];
+const CF=()=>[{k:'nom',label:'Nom de la classe',req:1},{k:'code',label:'Code'},{k:'sec',label:'Section',type:'select',options:db.sections.map(s=>[s.id,s.nom])},{k:'niv',label:'Niveau (ex. 6ème, 1ère, 1ère année, 2nde technique, Form 1) — vide : déduit du nom',type:'list',options:[...new Set([...NIV_ALL,...db.classes.map(c=>c.niv)])]},{k:'modele',label:'Modèle de bulletin',type:'select',options:Object.entries(MODELES)},{k:'lang',label:'Langue du bulletin',type:'select',options:[['fr','Français'],['en','Anglais / English']]},{k:'pp',label:'Professeur principal',type:'html',html:''},{k:'ens',label:'Enseignement',type:'select',options:[['','Déduit du niveau'],['gen','Général'],['tech','Technique']]},{k:'fil',label:'Filière / spécialité (enseignement technique)',type:'select',options:[['','—'],...Object.entries(TECH_DOM).flatMap(([d,l])=>FILIERES.filter(f=>f[2]===d).map(f=>[f[0],l+' · '+f[0]+' — '+f[1]+' ('+(f[3]==='12'?'1er et 2nd cycles':f[3]==='1'?'1er cycle':'2nd cycle')+')']))]}];
 function editClasse(id,copyFrom){const src=cls(copyFrom);const c=id?cls(id):{id:uid('C'),sec:src?.sec||db.sections[0].id,niv:src?.niv||'',modele:src?.modele||'FG',pp:'',aff:[]};
  const f=CF();f[6].html=tOpts(c.pp);if(!c.lang)c.lang=secO(c.sec)?.lang||'fr';
- form(id?'Modifier la classe':copyFrom?'Dupliquer '+src.nom:'Nouvelle classe',f,c,v=>{if(!id){v.aff=src?src.aff.map(a=>({...a,id:uid('A')})):[];db.classes.push(v);st.classe=v.id}else Object.assign(c,v)})}
+ form(id?'Modifier la classe':copyFrom?'Dupliquer '+src.nom:'Nouvelle classe',f,c,v=>{v=classeNorm(v);if(!id){v.aff=src?src.aff.map(a=>({...a,id:uid('A')})):[];db.classes.push(v);st.classe=v.id}else Object.assign(c,v)})}
 function delClasse(id){if(elevesDe(id).length){alert('Cette classe contient des élèves : déplacez-les ou supprimez-les d’abord.');return}delWith('Supprimer la classe et ses affectations ?',()=>db.classes=db.classes.filter(c=>c.id!==id))}
 V.classes=()=>{const secs=db.sections;
  return`<div class="card"><div class="row" style="align-items:center"><h3 style="flex:1;margin:0">Sections</h3><button class="p f0" onclick="editSection()">+ Section</button></div><div class="tbl"><table><tr><th>Section</th><th>Langue des documents</th><th class="n">Classes</th><th class="n">Élèves</th><th></th></tr>${secs.map(s=>{const cl=db.classes.filter(c=>c.sec===s.id);return`<tr><td><b>${esc(s.nom)}</b></td><td>${s.lang==='en'?'Anglais':'Français'}</td><td class="n">${cl.length}</td><td class="n">${cl.reduce((n,c)=>n+elevesDe(c.id).length,0)}</td><td class="n"><button class="s" onclick="editSection('${s.id}')">Modifier</button> <button class="s d" onclick="delSection('${s.id}')">Supprimer</button></td></tr>`}).join('')}</table></div></div>
@@ -476,7 +505,7 @@ V.matieres=()=>{const tabs=`<div class="tabs"><button class="${st.amode==='class
   <p class="mute" style="margin:0 0 6px">Cochez les classes. Les classes qui ont déjà la matière (en gras) seront mises à jour.</p><div class="cgrid">${db.sections.map(s=>db.classes.filter(c=>c.sec===s.id).map(c=>`<label class="chk"><input type="checkbox" class="mcls" value="${c.id}" ${has(c.id)?'checked':''}>${has(c.id)?'<b>'+esc(c.nom)+'</b>':esc(c.nom)}</label>`).join('')).join('')}</div><div class="row" style="justify-content:flex-end;margin:12px 0 0"><button class="p f0" onclick="applyMulti()">Appliquer l’affectation</button></div>`:''}</div>`}
  const cid=needClasse(db.classes),c=cls(cid);const groups=[...new Set(c.aff.map(a=>a.g))];
  return tabs+`<div class="card"><div class="row">${classeSel(0,db.classes)}<div style="flex:1"></div><button class="p f0" onclick="addAffs('${c.id}')">+ Ajouter des matières</button></div>
- <p class="mute keep" style="margin:0 0 8px">${esc(secO(c.sec)?.nom||'')} · niveau ${esc(c.niv)} · ${elevesDe(c.id).length} élèves · Σ coef ${c.aff.reduce((s,a)=>s+num(a.coef),0)} · Σ ${c.aff.reduce((s,a)=>s+num(a.h),0)} h / semaine. Les leçons et TP / an alimentent la couverture des programmes.</p>
+ <p class="mute keep" style="margin:0 0 8px">${esc(secO(c.sec)?.nom||'')} · niveau ${esc(c.niv)}${ensOf(c)==='tech'?' · enseignement technique'+(c.fil?' · filière '+esc(c.fil)+(filO(c.fil)?' — '+esc(filO(c.fil)[1]):''):''):''}${examOf(c.niv)?' · examen : '+examOf(c.niv):''} · ${elevesDe(c.id).length} élèves · Σ coef ${c.aff.reduce((s,a)=>s+num(a.coef),0)} · Σ ${c.aff.reduce((s,a)=>s+num(a.h),0)} h / semaine. Les leçons et TP / an alimentent la couverture des programmes.</p>
  <div class="tbl"><table><tr><th>Matière</th><th style="min-width:170px">Groupe</th><th class="n">Coef</th><th class="n">Max</th><th class="n">h/sem</th><th class="n">Leçons/an</th><th class="n">TP/an</th><th style="min-width:200px">Enseignant</th><th></th></tr>
  ${groups.map(g=>`<tr class="sub"><td colspan=10>${esc(g)} — Σ coef ${c.aff.filter(a=>a.g===g).reduce((s,a)=>s+num(a.coef),0)}</td></tr>`+c.aff.filter(a=>a.g===g).map(a=>{const m=catM(a.mat);return`<tr><td><b>${esc(aN(a))}</b><br><small class="mute">${esc(depO(m?.dep)?.code||'')}</small></td><td><select onchange="setAff('${c.id}','${a.id}','g',this.value);render()">${GROUPS().map(x=>`<option ${x===a.g?'selected':''}>${esc(x)}</option>`).join('')}</select></td>${['coef','max','h','lec','tp'].map(k=>`<td class="n"><input class="ni" style="width:58px" value="${a[k]??''}" onchange="setAff('${c.id}','${a.id}','${k}',this.value)"></td>`).join('')}<td><select onchange="setAff('${c.id}','${a.id}','prof',this.value)">${tOpts(a.prof,m?.dep)}</select></td><td class="n"><button class="s d" onclick="delAff('${c.id}','${a.id}')">Retirer</button></td></tr>`}).join('')).join('')}</table></div></div>`};
 
@@ -492,6 +521,17 @@ V.eleves=()=>{const q=st.q.toLowerCase();const list=db.eleves.filter(e=>(!st.cla
  <p class="mute keep" style="margin:0 0 8px">${list.length} élève(s) — ${F} fille(s), ${list.length-F} garçon(s)</p>
  <div class="tbl"><table id="lst"><tr><th></th><th>N°</th><th>Matricule</th><th>Noms et prénoms</th><th>Sexe</th><th>Né(e) le</th><th>À</th><th>Classe</th><th></th></tr>${list.map((e,i)=>`<tr><td>${photo(e)}</td><td>${i+1}</td><td>${esc(e.mat)}</td><td>${esc(e.nom)}${e.rep?' <span class="tag warn">R</span>':''}</td><td>${e.sx}</td><td>${fr(e.dn)}</td><td>${esc(e.lieu)}</td><td>${esc(cls(e.c)?.nom||'')}</td><td class="n" style="white-space:nowrap"><button class="s" onclick="editEleve('${e.id}')">Modifier</button> <button class="s d" onclick="delEleve('${e.id}')">Suppr.</button></td></tr>`).join('')||'<tr><td colspan=10 class="mute">Aucun élève</td></tr>'}</table></div></div>`};
 function previewListe(){const t=$('#lst').cloneNode(true);t.querySelectorAll('tr').forEach(r=>{r.firstElementChild.remove();r.lastElementChild.remove()});const c=cls(st.classe);preview('Liste des élèves',entete(EN(c))+`<h2 class="ttl">LISTE DES ÉLÈVES${c?' — '+esc(c.nom):''}<br><small>Année scolaire ${esc(db.school.annee)}</small></h2>`+t.outerHTML)}
+/* niveau, enseignement et filière cohérents (« 1ère » général ≠ « 1ère année » technique) */
+function classeNorm(v){const det=nivDetect(v.nom||'');let niv=String(v.niv||'').trim();
+ if(!niv)niv=det;
+ /* niveau saisi « 1ère » / « 2nde »… alors que le nom désigne une classe technique : on corrige */
+ if(NIV_GEN.includes(niv)&&NIV_TECH.includes(det))niv=det;
+ if(v.ens==='tech'&&NIV_GEN.includes(niv)){const i=NIV_GEN.indexOf(niv);niv={'2nde':'2nde technique','1ère':'1ère technique','Tle':'Tle technique','4ème':'4ème année','3ème':'3ème année'}[niv]||niv}
+ if(v.ens==='gen'&&NIV_TECH.includes(niv)){niv={'2nde technique':'2nde','1ère technique':'1ère','Tle technique':'Tle'}[niv]||niv}
+ v.niv=niv;if(!v.ens)delete v.ens;
+ if(!v.fil){const f=filOf(v.nom||'');if(f&&NIV_TECH.includes(niv))v.fil=f[0]}
+ if(NIV_TECH.includes(niv)&&(!v.modele||v.modele==='FG'))v.modele=EN({lang:v.lang,sec:v.sec})?'AT':'FT';
+ return v}
 
 /* ================= VUES : ÉVALUATIONS & RÉSULTATS ================= */
 
@@ -1043,12 +1083,12 @@ V.consolidation=()=>{const t=st.ctri,secs=db.sections;
  ${secs.map(s=>`<tr class="lvl"><td colspan=${6+seqsOf(t).length-1}>Section ${esc(s.nom)}</td></tr>`+db.classes.filter(c=>c.sec===s.id).map(c=>{const L=lockOf(c.id,t);return`<tr><td>${L?'':`<input type="checkbox" style="width:auto" ${st.csel[c.id]?'checked':''} onchange="st.csel['${c.id}']=this.checked?1:0;render()">`}</td><td><b>${esc(c.nom)}</b></td><td class="n">${elevesDe(c.id).length}</td>${seqsOf(t).map(q=>heat(fillClass(c,q,c.aff))).join('')}<td>${lockTag(c.id,t)}</td><td class="n" style="white-space:nowrap">${L?`<button class="s d" onclick="deverrouiller('${c.id}','${t}')">Déverrouiller</button>`:`<button class="s" onclick="consolider(['${c.id}'],'${t}')">Consolider</button>`}</td></tr>`}).join('')).join('')}</table></div></div>`};
 
 /* ---------- Orientation ---------- */
-const NIVS=[['6ème','5ème','4ème','3ème','2nde','1ère','Tle'],['Form 1','Form 2','Form 3','Form 4','Form 5','Lower Sixth','Upper Sixth']];
+const NIVS=[NIV_GEN,NIV_TECH,NIV_ANG];
 function nextNiv(n){for(const ch of NIVS){const i=ch.indexOf(n);if(i>=0)return ch[i+1]||null}return null}
 const famOf=n=>/\b(C|D|E|TI|F\d?|SCIENCE|SCIENCES)\b/i.test(n)?'S':/\b(A\d?|ARTS)\b/i.test(n)?'L':null;
 const lngOf=n=>(n.match(/\b(ALL|ESP|ITA|CHI|ARA|LAT)\b/i)||[])[1]?.toUpperCase()||null;
 function orientOpts(c){const nn=nextNiv(c.niv);if(!nn)return[];let L=db.classes.filter(x=>x.niv===nn&&x.sec===c.sec);const f=famOf(c.nom),lg=lngOf(c.nom);
- const suf=x=>x.nom.slice(x.niv.length).trim().toUpperCase();if(!['5ème','3ème','2nde','Form 3','Form 5'].includes(c.niv)){const S=L.filter(x=>suf(x)===suf(c));if(S.length)return S}if(f){const F=L.filter(x=>famOf(x.nom)===f);if(F.length)L=F}if(lg){const G=L.filter(x=>!lngOf(x.nom)||lngOf(x.nom)===lg);if(G.length)L=G}return L}
+ const suf=x=>x.nom.slice(x.niv.length).trim().toUpperCase();if(!['5ème','3ème','2nde','Form 3','Form 5','4ème année','2nde technique'].includes(c.niv)){const S=L.filter(x=>suf(x)===suf(c));if(S.length)return S}if(ensOf(c)==='tech'){const fc=filO(c.fil)||filOf(c.nom);if(fc){const D=L.filter(x=>{const fx=filO(x.fil)||filOf(x.nom);return fx&&fx[2]===fc[2]});if(D.length)return D}return L}if(f){const F=L.filter(x=>famOf(x.nom)===f);if(F.length)L=F}if(lg){const G=L.filter(x=>!lngOf(x.nom)||lngOf(x.nom)===lg);if(G.length)L=G}return L}
 const needsOrient=c=>orientOpts(c).length>1;
 const SRCL={COP:'Conseiller d’orientation',PP:'Professeur principal',CENS:'Censeur',PROV:'Proviseur',ADMIN:'Administrateur'};
 function setOrient(eid,v,ctx){db.orient=db.orient||{};if(!v){delete db.orient[eid]}else db.orient[eid]={cl:v,by:SES.pid,nom:meName(),role:ROLE(),at:nowLocal(),ctx};save();render()}
@@ -1453,10 +1493,8 @@ db.cmr=db.cmr||{};
 
 /* ---------- Passerelle de données ---------- */
 const CMR_ROLE={ADMIN:'admin',PROV:'admin',CENS:'admin',AP:'ap',ENS:'teacher',PP:'teacher'};
-const NIV_ORDER=['6ème','5ème','4ème','3ème','2nde','1ère','Tle','Form 1','Form 2','Form 3','Form 4','Form 5','Lower Sixth','Upper Sixth'];
-function nivOf(name){const s=String(name||'').toLowerCase().trim();let m;
- if(m=s.match(/^form\s*([1-5])/))return'Form '+m[1];if(/^lower/.test(s))return'Lower Sixth';if(/^upper/.test(s))return'Upper Sixth';
- if(m=s.match(/^([3-6])/))return{6:'6ème',5:'5ème',4:'4ème',3:'3ème'}[m[1]];if(/^(2|seconde)/.test(s))return'2nde';if(/^(1|premi)/.test(s))return'1ère';if(/^(t|term)/.test(s))return'Tle';return name.split(' ')[0]}
+const NIV_ORDER=NIV_ALL;
+function nivOf(name){return nivDetect(name)}
 const yearCMR=()=>String(db.school.annee||'2026-2027').replace(/\s/g,'').replace('/','-').slice(0,9);
 const weeksTot=()=>db.periodes.reduce((s,p)=>s+num(p.sem),0)||30;
 function splitName(t){const w=t.nom.split(/\s+/),up=w.filter(x=>x===x.toUpperCase()),lo=w.filter(x=>x!==x.toUpperCase());return lo.length?[up.join(' '),lo.join(' ')]:[t.nom,'']}
@@ -1487,7 +1525,7 @@ function cmrApply(T){const A=x=>x.active!==false,has=(c,a)=>elevesDe(c.id).some(
  const subOk=new Set((T.sp_subjects||[]).filter(A).map(x=>x.id));
  // classes
  const clsOk=new Set((T.sp_classes||[]).filter(A).map(x=>x.id));
- (T.sp_classes||[]).filter(A).forEach(x=>{let c=cls(x.id);if(c){c.nom=x.name;return}const niv=nivOf(x.name),en=NIV_ORDER.indexOf(niv)>=7;
+ (T.sp_classes||[]).filter(A).forEach(x=>{let c=cls(x.id);if(c){c.nom=x.name;return}const niv=nivOf(x.name),en=NIV_ANG.includes(niv);
   db.classes.push({id:x.id,nom:x.name,code:x.name.toUpperCase().replace(/\s+/g,''),sec:(db.sections.find(s=>s.lang===(en?'en':'fr'))||db.sections[0]).id,niv,modele:en?'AG':['6ème','5ème'].includes(niv)?'F65':'FG',lang:en?'en':'fr',pp:'',aff:[]})});
  db.classes=db.classes.filter(c=>clsOk.has(c.id)||elevesDe(c.id).length);
  // affectations (prévisions)
@@ -3230,6 +3268,15 @@ function pinBangam(){try{const s=db.school||{},key=s.nom||'';if(_pinDone===key)r
  if(db.ext.csCode==='OU16031I10'&&!/BANGAM|COLL[EÈ]GE TEST DJAWILL/i.test(db.school&&db.school.nom||'')&&db.ext.csAuto!==csNorm(db.school&&db.school.nom)){db.ext.csCode='';save()}
  if(!db.ext.csCode&&/BANGAM|COLL[EÈ]GE TEST DJAWILL/i.test(db.school&&db.school.nom||'')){db.ext.csCode='OU16031I10'}return db.ext.csCode}}
 {const _rc=rechercheCarte;rechercheCarte=async function(e){await csCodeAuto();if(!db.ext.csCode){toast('Code de l’établissement sur la carte scolaire introuvable : renseignez-le dans Configuration (liaisons externes).');throw new Error('code établissement manquant')}return _rc.apply(this,arguments)}}
+
+/* ---------- 11. Enseignement technique : mise en cohérence des classes existantes ---------- */
+let _techSig='';
+function techMigrate(){try{const sig=(db.school&&db.school.nom||'')+'|'+db.classes.map(c=>c.id+':'+c.nom+':'+c.niv).join(',');if(sig===_techSig)return;_techSig=sig;let n=0;
+ db.classes.forEach(c=>{const det=nivDetect(c.nom);if(!NIV_TECH.includes(det))return;
+  if(c.niv!==det&&(!c.niv||NIV_GEN.includes(c.niv)||!NIV_ALL.includes(c.niv))&&c.ens!=='gen'){c.niv=det;n++}
+  if(NIV_TECH.includes(c.niv)){if(!c.fil){const f=filOf(c.nom);if(f){c.fil=f[0];n++}}if(!c.modele||c.modele==='FG'){c.modele=EN(c)?'AT':'FT';n++}}});
+ if(n){_techSig='';save();_techSig=(db.school&&db.school.nom||'')+'|'+db.classes.map(c=>c.id+':'+c.nom+':'+c.niv).join(',')}}catch(e){console.warn(e)}}
+{const _r3=render;render=function(){techMigrate();return _r3.apply(this,arguments)}}
 
 /* ---------- ESKOLARIA en ligne : comptes Supabase + synchronisation (version web uniquement) ---------- */
 const CLOUD=typeof ESK_CLOUD!=='undefined'?ESK_CLOUD:null;
